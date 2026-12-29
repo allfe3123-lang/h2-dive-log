@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { supabase } from './supabase'
 import './App.css'
 
@@ -7,10 +7,16 @@ import Home from './pages/Home'
 import Schedule from './pages/Schedule'
 import Members from './pages/Members'
 import Payments from './pages/Payments'
+import Requests from './pages/Requests'
+import StudentPortal from './pages/StudentPortal'
 
 function App() {
   const [session, setSession] = useState(null)
   const [loading, setLoading] = useState(true)
+  const [route, setRoute] = useState(() =>
+    window.location.hash.startsWith('#/student') ? 'student' : 'admin'
+  )
+  const [pendingRequestCount, setPendingRequestCount] = useState(0)
 const [showWelcome, setShowWelcome] = useState(false)
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -23,6 +29,33 @@ const [showWelcome, setShowWelcome] = useState(false)
 
   const [members, setMembers] = useState([])
   const [membersLoading, setMembersLoading] = useState(false)
+
+  useEffect(() => {
+    function handleHashChange() {
+      setRoute(
+        window.location.hash.startsWith('#/student') ? 'student' : 'admin'
+      )
+    }
+
+    window.addEventListener('hashchange', handleHashChange)
+
+    return () => window.removeEventListener('hashchange', handleHashChange)
+  }, [])
+
+  const loadPendingRequestCount = useCallback(async () => {
+    const { count, error } = await supabase
+      .from('lesson_requests')
+      .select('id', { count: 'exact', head: true })
+      .eq('request_type', 'lesson')
+      .eq('status', 'pending')
+
+    if (error) {
+      console.error(error)
+      return
+    }
+
+    setPendingRequestCount(count || 0)
+  }, [])
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => {
@@ -55,6 +88,7 @@ const [showWelcome, setShowWelcome] = useState(false)
 }
   } else {
     setMembers([])
+    setPendingRequestCount(0)
   }
 })
 
@@ -62,8 +96,37 @@ const [showWelcome, setShowWelcome] = useState(false)
   }, [])
 
   useEffect(() => {
-  localStorage.setItem('currentPage', page)
-}, [page])
+    localStorage.setItem('currentPage', page)
+  }, [page])
+
+  useEffect(() => {
+    if (!session || route !== 'admin') return
+
+    let cancelled = false
+
+    async function run() {
+      const { count, error } = await supabase
+        .from('lesson_requests')
+        .select('id', { count: 'exact', head: true })
+        .eq('request_type', 'lesson')
+        .eq('status', 'pending')
+
+      if (cancelled) return
+
+      if (error) {
+        console.error(error)
+        return
+      }
+
+      setPendingRequestCount(count || 0)
+    }
+
+    run()
+
+    return () => {
+      cancelled = true
+    }
+  }, [page, route, session])
 
  async function loadMembers() {
   setMembersLoading(true)
@@ -139,11 +202,28 @@ console.log('합친결과:', mergedMembers)
   sessionStorage.removeItem('welcomeShown')
 
   await supabase.auth.signOut()
+  setPendingRequestCount(0)
   setPage('home')
 }
 
+  function exitStudentPortal() {
+    if (window.location.hash.startsWith('#/student')) {
+      window.history.replaceState(
+        null,
+        '',
+        window.location.pathname + window.location.search
+      )
+    }
+
+    setRoute('admin')
+  }
+
   if (loading) {
     return <div className="loading-screen">불러오는 중...</div>
+  }
+
+  if (route === 'student') {
+    return <StudentPortal onExit={exitStudentPortal} />
   }
 
   if (!session) {
@@ -184,6 +264,20 @@ console.log('합친결과:', mergedMembers)
               {loginLoading ? '로그인 중...' : '로그인'}
             </button>
           </form>
+
+          <div className="login-divider">
+            <span>또는</span>
+          </div>
+
+          <button
+            type="button"
+            className="login-student-button"
+            onClick={() => {
+              window.location.hash = '#/student'
+            }}
+          >
+            🧑‍🎓 수강생 예약 · 코칭반 일정
+          </button>
         </div>
       </div>
     )
@@ -214,6 +308,7 @@ console.log('합친결과:', mergedMembers)
       page={page}
       setPage={setPage}
       handleLogout={handleLogout}
+      pendingRequestCount={pendingRequestCount}
     />
 
       <main className="content">
@@ -221,6 +316,7 @@ console.log('합친결과:', mergedMembers)
          <Home
   members={members}
   setPage={setPage}
+  pendingRequestCount={pendingRequestCount}
 />
         )}
 
@@ -235,6 +331,13 @@ console.log('합친결과:', mergedMembers)
         )}
 
         {page === 'payments' && <Payments />}
+
+        {page === 'requests' && (
+          <Requests
+            refreshPendingCount={loadPendingRequestCount}
+            setPage={setPage}
+          />
+        )}
       </main>
     </div>
   )

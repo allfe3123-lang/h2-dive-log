@@ -1,16 +1,60 @@
-# React + Vite
+# H2프리다이빙 강습관리 v2
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+기존 `instructor-manager`(v1) 원본은 그대로 보존하고, v2 기능을 추가한 버전입니다.
 
-Currently, two official plugins are available:
+- 강사(관리자) 화면: 기존 홈 · 스케줄 · 회원 · 수강권/결제 + **신청 관리** · **코칭반 일정/신청자 명단**
+- 수강생 화면: **`#/student`** — 이름 + 전화번호로 본인 확인 후 내 수강권/일정 확인, 코칭반 참여 신청, 일반 강습 신청
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+## 1. Supabase 설정 (처음 한 번만)
 
-## React Compiler
+1. Supabase 대시보드 → 왼쪽 **SQL Editor** → **New query**
+2. 이 폴더의 [`supabase_v2_setup.sql`](./supabase_v2_setup.sql) 내용 전체를 붙여넣기
+3. **Run** 한 번 실행 (여러 번 실행해도 안전합니다)
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+이 SQL이 만드는 것:
 
-## Expanding the Oxlint configuration
+| 항목 | 내용 |
+|---|---|
+| `lessons` 컬럼 추가 | `is_coaching`(코칭반 여부), `max_capacity`(정원) / 코칭반 일정은 `member_id` 없이 저장 |
+| `lesson_requests` 테이블 | 수강생의 일반 강습 신청(`lesson`)·코칭반 참여 신청(`coaching`) 저장 |
+| 수강생용 RPC (anon 허용) | `student_login_summary`, `student_get_coaching_sessions`, `student_submit_request`, `student_cancel_request` |
+| 강사용 RPC (로그인 필요) | `admin_approve_lesson_request`, `admin_respond_lesson_request` |
+| 보안 | 비로그인(`anon`)은 기존 테이블·`lesson_requests`를 직접 읽을 수 없고, 본인 이름+전화번호로 확인된 RPC 결과만 받습니다. |
 
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and Oxlint's TypeScript related rules in your project.
+> 기존 데이터(`members`, `registrations`, `lessons`, `ticket_types`, `payments`)는 건드리지 않습니다.
+
+## 2. 실행
+
+```bash
+npm install
+npm run dev      # 개발 서버
+npm run build    # 배포용 빌드 (dist/)
+npm run preview  # 빌드 미리보기
+npm run lint     # oxlint
+```
+
+## 3. 사용 흐름
+
+### 강사
+1. **회원**에서 신규 수강생을 등록합니다. (전화번호는 수강생 페이지 본인 확인에 쓰입니다)
+2. **스케줄 → `+ 코칭반 등록`** 으로 날짜·시간·풀장·정원·안내를 등록하면 수강생 페이지에 코칭반 일정이 뜹니다.
+3. 수강생이 보낸 신청은 **신청 관리**에서 확인합니다.
+   - **승인**: 날짜·시간·풀장·수업 종류를 확인/수정 후 승인 → 스케줄(`lessons`)에 자동 등록
+   - **조율 메모**: 안내 메모만 남기고 대기 유지 (수강생 화면에 표시)
+   - **반려**: 사유 메모와 함께 반려
+4. 대기 중인 신청 건수는 사이드바 **신청 관리** 배지와 **홈** 상단 배너에 표시됩니다.
+5. 코칭반 신청자 명단은 **스케줄** 아래 `🤝 코칭반 신청자 명단` 패널에서 일정별로 볼 수 있습니다.
+
+### 수강생
+1. 관리자 로그인 화면 아래 **`🧑‍🎓 수강생 예약 · 코칭반 일정`** 버튼 또는 주소 끝에 `#/student` 를 붙여 접속합니다.
+2. 강사에게 등록한 **이름 + 전화번호**를 입력하면 본인 확인 후:
+   - 내 수강권 잔여 횟수
+   - 다가오는 코칭반 일정(신청 인원/정원) → **참여 신청 / 신청 취소**
+   - 일반 강습 신청(희망 날짜·시간·풀장·수강권·메모)
+   - 내 신청 내역(대기/승인/반려/취소 + 강사 안내 메모)
+   - 확정된 내 수업
+   를 볼 수 있습니다.
+
+## 4. 풀장 목록
+
+`시흥 · 용인 · 일산 · 잠실 · 성남 · 가평 · 부천 · 기타(직접입력)` — 기존 스케줄 화면과 동일합니다.

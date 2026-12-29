@@ -143,7 +143,7 @@ async function handleFullBackup() {
     alert('백업 중 오류가 발생했습니다.')
   }
 }
-function Home({ members, setPage }) {
+function Home({ members, setPage, pendingRequestCount = 0 }) {
   const [lessons, setLessons] = useState([])
   const [loading, setLoading] = useState(true)
 
@@ -318,6 +318,23 @@ function Home({ members, setPage }) {
         </div>
       </div>
 
+      {pendingRequestCount > 0 && (
+        <button
+          type="button"
+          className="home-request-banner"
+          onClick={() => setPage('requests')}
+        >
+          <span className="home-request-banner-icon">📝</span>
+
+          <span className="home-request-banner-text">
+            <strong>수강생 신청 {pendingRequestCount}건이 확인을 기다리고 있어요</strong>
+            <small>눌러서 승인 · 조율 · 반려를 처리해주세요</small>
+          </span>
+
+          <span className="home-request-banner-arrow">→</span>
+        </button>
+      )}
+
       <div className="summary-grid">
         <div className="summary-card">
           <span>📅 오늘 수업</span>
@@ -488,7 +505,41 @@ function Home({ members, setPage }) {
   <span className="quick-link-arrow">↗</span>
 </a>
 
-    
+    <button
+      type="button"
+      className="quick-link-card student-request-link"
+      onClick={() => setPage('requests')}
+    >
+      <div className="quick-link-icon">📝</div>
+
+      <div>
+        <strong>
+          수강생 신청
+          {pendingRequestCount > 0 && (
+            <span className="quick-link-badge">{pendingRequestCount}</span>
+          )}
+        </strong>
+        <span>강습 · 코칭반 신청 확인하기</span>
+      </div>
+
+      <span className="quick-link-arrow">→</span>
+    </button>
+
+    <a
+      href="#/student"
+      target="_blank"
+      rel="noreferrer"
+      className="quick-link-card student-page-link"
+    >
+      <div className="quick-link-icon">🧑‍🎓</div>
+
+      <div>
+        <strong>수강생 페이지</strong>
+        <span>수강생용 예약 · 코칭반 화면 열기</span>
+      </div>
+
+      <span className="quick-link-arrow">↗</span>
+    </a>
   </div>
 </section>
 

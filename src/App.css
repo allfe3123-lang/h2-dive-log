@@ -2331,7 +2331,7 @@ input {
   z-index: 999;
 
   display: grid;
-  grid-template-columns: repeat(5, 1fr);
+  grid-template-columns: repeat(6, 1fr);
 
   padding:
     8px
@@ -2530,7 +2530,7 @@ input {
     z-index: 9999;
 
     display: grid !important;
-    grid-template-columns: repeat(5, 1fr);
+    grid-template-columns: repeat(6, 1fr);
 
     width: 100%;
     box-sizing: border-box;
@@ -3424,5 +3424,1625 @@ button {
 
   .payment-search-controls .period-symbol {
     display: none !important;
+  }
+}
+
+/* =========================================================
+   v2 — 신청 관리 · 코칭반 · 수강생 페이지
+========================================================= */
+
+/* ---------- 사이드바: 신청 관리 배지 & 수강생 페이지 링크 ---------- */
+
+.sidebar nav button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.nav-label {
+  flex: 1;
+  min-width: 0;
+}
+
+.nav-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+
+  min-width: 22px;
+  height: 22px;
+  padding: 0 7px;
+
+  border-radius: 999px;
+  background: #e5484d;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.sidebar-student-link {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+
+  margin-top: 14px;
+  padding: 11px 14px;
+
+  border: 1px solid #d5e0f5;
+  border-radius: 8px;
+  background: #f2f7ff;
+  color: #3561bd;
+  font-size: 13px;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.sidebar-student-link:hover {
+  background: #e6f0ff;
+}
+
+@media (max-width: 800px) {
+  .sidebar .nav-badge,
+  .sidebar-student-link {
+    display: none;
+  }
+}
+
+.mobile-nav-icon-wrap {
+  position: relative;
+  display: inline-flex;
+  line-height: 1;
+}
+
+.mobile-nav-badge {
+  position: absolute;
+  top: -6px;
+  right: -12px;
+
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+
+  border-radius: 999px;
+  background: #e5484d;
+  color: #fff;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+/* ---------- 로그인 화면: 수강생 페이지 버튼 ---------- */
+
+.login-divider {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 22px 0 14px;
+  color: #9aa0a6;
+  font-size: 12px;
+}
+
+.login-divider::before,
+.login-divider::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: #e8eaed;
+}
+
+.login-student-button {
+  width: 100%;
+  padding: 13px 14px;
+  border: 1px solid #c9d9f6;
+  border-radius: 9px;
+  background: #f2f7ff;
+  color: #315fbe;
+  font-size: 15px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.login-student-button:hover {
+  background: #e7f0ff;
+}
+
+/* ---------- 홈: 대기 신청 배너 & 바로가기 ---------- */
+
+.home-request-banner {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+
+  width: 100%;
+  margin-top: 22px;
+  padding: 18px 20px;
+
+  border: 1px solid #f4d7a4;
+  border-radius: 14px;
+  background: #fff8ec;
+  color: #5b4318;
+
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+
+  transition:
+    transform 0.15s ease,
+    box-shadow 0.15s ease;
+}
+
+.home-request-banner:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 6px 16px rgba(120, 85, 20, 0.12);
+}
+
+.home-request-banner-icon {
+  font-size: 26px;
+  line-height: 1;
+}
+
+.home-request-banner-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.home-request-banner-text strong {
+  color: #4a3510;
+  font-size: 16px;
+  font-weight: 800;
+}
+
+.home-request-banner-text small {
+  color: #8a6c3a;
+  font-size: 13px;
+}
+
+.home-request-banner-arrow {
+  color: #b08337;
+  font-size: 20px;
+}
+
+button.quick-link-card {
+  width: 100%;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.student-request-link {
+  border-color: #f4ddb4;
+  background: #fff8ec;
+}
+
+.student-request-link:hover {
+  background: #fff3dc;
+}
+
+.student-page-link {
+  border-color: #cdebd9;
+  background: #f0faf4;
+}
+
+.student-page-link:hover {
+  background: #e4f6ec;
+}
+
+.quick-link-card .quick-link-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+
+  min-width: 20px;
+  height: 20px;
+  margin-left: 6px;
+  padding: 0 6px;
+
+  border-radius: 999px;
+  background: #e5484d;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+  vertical-align: middle;
+}
+
+/* ---------- 스케줄: 코칭반 ---------- */
+
+.schedule-header-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+@media (max-width: 800px) {
+  .schedule-header-actions {
+    width: 100%;
+  }
+
+  .schedule-header-actions button {
+    flex: 1;
+  }
+}
+
+.schedule-event.coaching-event {
+  background: #e7f1ff;
+  color: #2f5fa8;
+}
+
+.coaching-roster-list {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin-top: 18px;
+}
+
+.coaching-roster-card {
+  padding: 18px;
+  border: 1px solid #e5e8ec;
+  border-radius: 12px;
+  background: #fafbfd;
+}
+
+.coaching-roster-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.coaching-roster-head > div {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+
+.coaching-roster-head strong {
+  color: #30343a;
+  font-size: 15px;
+}
+
+.coaching-roster-head span {
+  color: #737982;
+  font-size: 13px;
+}
+
+.coaching-roster-card .member-table-wrap {
+  margin-top: 12px;
+  border: 1px solid #e9ecf0;
+  border-radius: 10px;
+  background: #fff;
+}
+
+.coaching-roster-empty {
+  padding: 18px 0 4px;
+  color: #999;
+  font-size: 13px;
+}
+
+.mobile-coaching-empty {
+  padding: 6px 0;
+  color: #8a9098;
+  font-size: 12px;
+}
+
+/* ---------- 신청 관리 (Requests) ---------- */
+
+.req-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 22px;
+}
+
+.req-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+
+  padding: 9px 14px;
+
+  border: 1px solid #dfe3e8;
+  border-radius: 999px;
+  background: #fff;
+  color: #555b63;
+
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.req-tab:hover {
+  background: #f4f6f9;
+}
+
+.req-tab.active {
+  border-color: #9db8ed;
+  background: #eef4ff;
+  color: #315fbe;
+}
+
+.req-tab-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+
+  border-radius: 999px;
+  background: #eef0f3;
+  color: #555b63;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.req-tab.active .req-tab-count {
+  background: #3f6edb;
+  color: #fff;
+}
+
+.req-list {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin-top: 18px;
+}
+
+.req-card {
+  padding: 20px 22px;
+  border: 1px solid #e8ebef;
+  border-radius: 14px;
+  background: #fff;
+  box-shadow: 0 2px 10px rgba(40, 50, 70, 0.03);
+}
+
+.req-card.status-pending {
+  border-left: 4px solid #5b8def;
+}
+
+.req-card.status-approved {
+  border-left: 4px solid #55b88a;
+}
+
+.req-card.status-rejected {
+  border-left: 4px solid #e0827a;
+}
+
+.req-card.status-cancelled {
+  border-left: 4px solid #c9ced6;
+}
+
+.req-card-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.req-who {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.req-who strong {
+  color: #2f3542;
+  font-size: 18px;
+}
+
+.req-phone {
+  color: #737982;
+  font-size: 14px;
+}
+
+.req-type-badge {
+  padding: 4px 9px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.req-type-badge.lesson {
+  background: #eef4ff;
+  color: #3f6edb;
+}
+
+.req-type-badge.coaching {
+  background: #e9f7ef;
+  color: #237a48;
+}
+
+.req-status {
+  flex-shrink: 0;
+  padding: 6px 11px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.req-status.pending {
+  background: #eef3ff;
+  color: #4f6ecb;
+}
+
+.req-status.approved {
+  background: #e8f7ef;
+  color: #2f8f5b;
+}
+
+.req-status.rejected {
+  background: #fff0ef;
+  color: #c34e46;
+}
+
+.req-status.cancelled {
+  background: #f1f2f4;
+  color: #7f848c;
+}
+
+.req-info-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px 20px;
+  margin-top: 16px;
+}
+
+.req-info-grid > div {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+
+.req-info-grid span {
+  color: #858b94;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.req-info-grid strong {
+  color: #30343a;
+  font-size: 15px;
+  font-weight: 600;
+  word-break: keep-all;
+}
+
+.req-memo,
+.req-admin-memo {
+  margin-top: 14px;
+  padding: 12px 14px;
+  border-radius: 9px;
+}
+
+.req-memo {
+  background: #f7f8fa;
+}
+
+.req-admin-memo {
+  border: 1px solid #dbe8fa;
+  background: #f0f7ff;
+}
+
+.req-memo span,
+.req-admin-memo span {
+  display: block;
+  margin-bottom: 4px;
+  color: #7a8089;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.req-admin-memo span {
+  color: #4a6aa5;
+}
+
+.req-memo p,
+.req-admin-memo p {
+  margin: 0;
+  color: #454a51;
+  font-size: 14px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+}
+
+.req-approved-note {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 14px;
+  color: #2f8f5b;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.req-link-button {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #3f6edb;
+  font-size: 13px;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.req-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 18px;
+  padding-top: 16px;
+  border-top: 1px solid #eef0f2;
+}
+
+.req-btn {
+  padding: 9px 14px;
+  border: 1px solid #dfe3e8;
+  border-radius: 8px;
+  background: #fff;
+  color: #555b63;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.req-btn:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.req-btn.approve {
+  border-color: #b9dcc8;
+  background: #edf8f1;
+  color: #237a48;
+}
+
+.req-btn.approve:hover {
+  background: #e1f3e9;
+}
+
+.req-btn.adjust {
+  border-color: #c9d9f6;
+  background: #f2f7ff;
+  color: #3561bd;
+}
+
+.req-btn.adjust:hover,
+.req-btn.adjust.open {
+  background: #e5efff;
+}
+
+.req-btn.reject {
+  border-color: #f1d0cd;
+  background: #fff4f3;
+  color: #bd4a42;
+}
+
+.req-btn.reject:hover,
+.req-btn.reject.open {
+  background: #ffe9e7;
+}
+
+.req-btn.reject.solid {
+  border-color: #d9534a;
+  background: #d9534a;
+  color: #fff;
+}
+
+.req-btn.reject.solid:hover {
+  background: #c6453c;
+}
+
+.req-action-panel {
+  margin-top: 16px;
+  padding: 18px;
+  border: 1px solid #e2e8f3;
+  border-radius: 12px;
+  background: #f9fbff;
+}
+
+.req-action-panel h3 {
+  margin: 0;
+  color: #2f3542;
+  font-size: 16px;
+}
+
+.req-action-help {
+  margin: 6px 0 14px;
+  color: #737982;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.req-approve-form {
+  gap: 14px;
+}
+
+.req-memo-input {
+  width: 100%;
+  min-height: 84px;
+  padding: 12px 13px;
+  border: 1px solid #dcdfe4;
+  border-radius: 8px;
+  background: #fff;
+  font: inherit;
+  font-size: 14px;
+  resize: vertical;
+  outline: none;
+}
+
+.req-memo-input:focus {
+  border-color: #555;
+}
+
+.req-panel-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.req-load-error {
+  padding: 28px 8px;
+  color: #8a5a20;
+  font-size: 14px;
+  line-height: 1.6;
+  text-align: center;
+}
+
+@media (max-width: 800px) {
+  .req-card {
+    padding: 16px;
+  }
+
+  .req-info-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .req-actions .req-btn {
+    flex: 1;
+  }
+}
+
+@media (max-width: 480px) {
+  .req-info-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .req-panel-actions {
+    flex-direction: column-reverse;
+  }
+
+  .req-panel-actions button {
+    width: 100%;
+  }
+}
+
+/* =========================================================
+   수강생 페이지 (StudentPortal)
+========================================================= */
+
+.student-page {
+  min-height: 100vh;
+  background: #f4f7fc;
+  color: #30343a;
+}
+
+.student-topbar {
+  background: #fff;
+  border-bottom: 1px solid #e8ebef;
+}
+
+.student-topbar-inner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+
+  max-width: 920px;
+  margin: 0 auto;
+  padding: 14px 20px;
+}
+
+.student-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.student-brand-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+
+  width: 42px;
+  height: 42px;
+
+  border-radius: 12px;
+  background: #eef4ff;
+  font-size: 24px;
+}
+
+.student-brand > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.student-brand strong {
+  color: #2f3542;
+  font-size: 18px;
+  font-weight: 800;
+  letter-spacing: -0.3px;
+  white-space: nowrap;
+}
+
+.student-brand span {
+  color: #737982;
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.student-topbar-actions {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+  gap: 6px;
+}
+
+.student-text-button {
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: #5a6270;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.student-text-button:hover {
+  background: #f1f4f8;
+  color: #2f3542;
+}
+
+.student-main {
+  max-width: 920px;
+  margin: 0 auto;
+  padding: 28px 20px 60px;
+}
+
+/* 로그인 카드 */
+
+.student-login-card {
+  max-width: 440px;
+  margin: 40px auto 0;
+  padding: 36px 32px 28px;
+
+  border: 1px solid #e6e9ee;
+  border-radius: 20px;
+  background: #fff;
+  box-shadow: 0 14px 40px rgba(40, 50, 70, 0.08);
+
+  text-align: center;
+}
+
+.student-login-icon {
+  margin-bottom: 10px;
+  font-size: 42px;
+  line-height: 1;
+}
+
+.student-login-card h1 {
+  margin: 0;
+  color: #2f3542;
+  font-size: 24px;
+  font-weight: 800;
+  letter-spacing: -0.4px;
+}
+
+.student-login-desc {
+  margin: 10px 0 24px;
+  color: #6d7480;
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.student-login-desc strong {
+  color: #3f6edb;
+}
+
+.student-login-form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  text-align: left;
+}
+
+.student-login-help {
+  margin: 20px 0 0;
+  color: #9aa1ab;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.student-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.student-field > span {
+  color: #4a5058;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.student-field > span em {
+  color: #d93025;
+  font-style: normal;
+}
+
+.student-field input,
+.student-field select,
+.student-field textarea {
+  width: 100%;
+  padding: 12px 13px;
+
+  border: 1px solid #dcdfe4;
+  border-radius: 9px;
+  background: #fff;
+  color: #2f3542;
+
+  font: inherit;
+  font-size: 15px;
+  outline: none;
+
+  box-sizing: border-box;
+}
+
+.student-field input:focus,
+.student-field select:focus,
+.student-field textarea:focus {
+  border-color: #4a78df;
+  box-shadow: 0 0 0 3px rgba(63, 110, 219, 0.12);
+}
+
+.student-field textarea {
+  min-height: 84px;
+  resize: vertical;
+}
+
+.student-field select:disabled {
+  background: #f3f5f7;
+  color: #9aa1ab;
+}
+
+.student-field-full {
+  grid-column: 1 / -1;
+}
+
+.student-primary-button {
+  width: 100%;
+  padding: 14px 18px;
+  border: 0;
+  border-radius: 10px;
+  background: #3f6edb;
+  color: #fff;
+  font-size: 16px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.student-primary-button:hover {
+  background: #345fc1;
+}
+
+.student-primary-button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.student-primary-button.small {
+  width: auto;
+  padding: 10px 16px;
+  border-radius: 9px;
+  font-size: 14px;
+}
+
+.student-secondary-button {
+  padding: 10px 16px;
+  border: 1px solid #d5dbe4;
+  border-radius: 9px;
+  background: #fff;
+  color: #555b63;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.student-secondary-button:hover {
+  background: #f4f6f9;
+}
+
+.student-secondary-button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.student-error {
+  padding: 11px 13px;
+  border: 1px solid #f3cfcc;
+  border-radius: 9px;
+  background: #fff0ef;
+  color: #c34e46;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.5;
+}
+
+.student-error-banner {
+  margin-top: 16px;
+  padding: 13px 16px;
+  border: 1px solid #f3cfcc;
+  border-radius: 10px;
+  background: #fff0ef;
+  color: #c34e46;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.student-notice-banner {
+  margin-top: 16px;
+  padding: 13px 16px;
+  border: 1px solid #c8e7d5;
+  border-radius: 10px;
+  background: #e9f7ef;
+  color: #237a48;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.student-request-form .student-notice-banner {
+  margin-top: 4px;
+}
+
+/* 로그인 후 상단 인사 */
+
+.student-hello {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.student-hello h1 {
+  margin: 0;
+  color: #2b3240;
+  font-size: 25px;
+  font-weight: 800;
+  letter-spacing: -0.5px;
+}
+
+.student-hello p {
+  margin: 8px 0 0;
+  color: #737982;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.student-refresh-button {
+  flex-shrink: 0;
+  padding: 9px 13px;
+  border: 1px solid #dfe3e8;
+  border-radius: 8px;
+  background: #fff;
+  color: #555b63;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.student-refresh-button:hover {
+  background: #f3f6f9;
+}
+
+.student-section {
+  margin-top: 20px;
+  padding: 22px 24px;
+  border: 1px solid #e7eaf0;
+  border-radius: 16px;
+  background: #fff;
+  box-shadow: 0 2px 10px rgba(40, 50, 70, 0.03);
+}
+
+.student-section-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 10px;
+  margin-bottom: 16px;
+}
+
+.student-section-head h2 {
+  margin: 0;
+  color: #343a46;
+  font-size: 18px;
+  font-weight: 800;
+  letter-spacing: -0.3px;
+}
+
+.student-section-head span {
+  color: #8a9098;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.student-empty {
+  padding: 26px 0;
+  color: #9aa1ab;
+  font-size: 14px;
+  text-align: center;
+}
+
+/* 수강권 */
+
+.student-ticket-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 12px;
+}
+
+.student-ticket-card {
+  padding: 18px;
+  border: 1px solid #dbe6fb;
+  border-radius: 14px;
+  background: #f5f9ff;
+}
+
+.student-ticket-card.is-empty {
+  border-color: #e6e9ee;
+  background: #f8f9fb;
+}
+
+.student-ticket-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.student-ticket-top strong {
+  color: #2f3542;
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.35;
+}
+
+.student-ticket-state {
+  flex-shrink: 0;
+  padding: 3px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.student-ticket-state.usable {
+  background: #e3f5eb;
+  color: #237a48;
+}
+
+.student-ticket-state.empty {
+  background: #eef0f2;
+  color: #7f848c;
+}
+
+.student-ticket-count {
+  display: flex;
+  align-items: baseline;
+  margin-top: 10px;
+}
+
+.student-ticket-count strong {
+  color: #2c5bc4;
+  font-size: 32px;
+  font-weight: 800;
+  line-height: 1;
+}
+
+.student-ticket-card.is-empty .student-ticket-count strong {
+  color: #9aa1ab;
+}
+
+.student-ticket-count span {
+  margin-left: 4px;
+  color: #7a8089;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.student-ticket-bar {
+  height: 6px;
+  margin-top: 12px;
+  border-radius: 999px;
+  background: #e3e9f4;
+  overflow: hidden;
+}
+
+.student-ticket-bar span {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: #5b8def;
+}
+
+.student-ticket-card.is-empty .student-ticket-bar span {
+  background: #c3c8d0;
+}
+
+.student-ticket-meta {
+  margin-top: 10px;
+  color: #7a8089;
+  font-size: 12px;
+}
+
+/* 코칭반 */
+
+.student-coaching-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.student-coaching-card {
+  display: flex;
+  gap: 16px;
+  padding: 16px 18px;
+  border: 1px solid #e3e8f1;
+  border-radius: 14px;
+  background: #fafcff;
+}
+
+.student-coaching-card.is-enrolled {
+  border-color: #bfe0ce;
+  background: #f4fbf7;
+}
+
+.student-coaching-date {
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  gap: 5px;
+  min-width: 120px;
+  padding-right: 16px;
+  border-right: 1px solid #e7eaf0;
+}
+
+.student-coaching-date strong {
+  color: #2b3240;
+  font-size: 16px;
+  font-weight: 800;
+}
+
+.student-coaching-date span {
+  color: #4f6ecb;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.student-coaching-body {
+  flex: 1;
+  min-width: 0;
+}
+
+.student-coaching-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.student-coaching-top strong {
+  color: #343a46;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.student-capacity-text {
+  color: #5c6a85;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.student-capacity-text.full {
+  color: #c34e46;
+}
+
+.student-capacity-bar {
+  height: 6px;
+  margin-top: 10px;
+  border-radius: 999px;
+  background: #e6ebf3;
+  overflow: hidden;
+}
+
+.student-capacity-bar span {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: #5b8def;
+}
+
+.student-capacity-bar span.full {
+  background: #e0827a;
+}
+
+.student-coaching-memo {
+  margin: 10px 0 0;
+  color: #5c6470;
+  font-size: 14px;
+  line-height: 1.55;
+  white-space: pre-wrap;
+}
+
+.student-coaching-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.student-enrolled-badge {
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: #e3f5eb;
+  color: #237a48;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+/* 일반 강습 신청 폼 */
+
+.student-request-form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.student-form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px 16px;
+}
+
+.student-form-actions {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.student-form-actions .student-primary-button {
+  width: auto;
+  min-width: 180px;
+  padding: 13px 22px;
+}
+
+/* 내 신청 내역 */
+
+.student-request-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.student-request-card {
+  padding: 16px 18px;
+  border: 1px solid #e5e9ef;
+  border-radius: 13px;
+  background: #fafbfd;
+}
+
+.student-request-card.status-rejected {
+  background: #fdf8f8;
+}
+
+.student-request-card.status-cancelled {
+  background: #f8f9fa;
+  opacity: 0.85;
+}
+
+.student-request-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.student-request-tags {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.student-type-tag {
+  padding: 4px 9px;
+  border-radius: 999px;
+  background: #eef4ff;
+  color: #3f6edb;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.student-status-tag {
+  padding: 4px 9px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.student-status-tag.pending {
+  background: #eef3ff;
+  color: #4f6ecb;
+}
+
+.student-status-tag.approved {
+  background: #e8f7ef;
+  color: #2f8f5b;
+}
+
+.student-status-tag.rejected {
+  background: #fff0ef;
+  color: #c34e46;
+}
+
+.student-status-tag.cancelled {
+  background: #eef0f2;
+  color: #7f848c;
+}
+
+.student-request-created {
+  color: #9aa1ab;
+  font-size: 12px;
+}
+
+.student-request-info {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin-top: 10px;
+}
+
+.student-request-info strong {
+  color: #2f3542;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.student-request-info span {
+  color: #6b7280;
+  font-size: 13px;
+}
+
+.student-request-memo,
+.student-admin-memo {
+  margin-top: 10px;
+  padding: 10px 12px;
+  border-radius: 8px;
+}
+
+.student-request-memo {
+  background: #f1f3f6;
+}
+
+.student-admin-memo {
+  border: 1px solid #d6e5fa;
+  background: #edf5ff;
+}
+
+.student-request-memo span,
+.student-admin-memo span {
+  display: block;
+  margin-bottom: 3px;
+  color: #7a8089;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.student-admin-memo span {
+  color: #3f6edb;
+}
+
+.student-request-memo p,
+.student-admin-memo p {
+  margin: 0;
+  color: #454a51;
+  font-size: 13px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+}
+
+.student-request-done {
+  margin-top: 10px;
+  color: #2f8f5b;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.student-request-actions {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 12px;
+}
+
+/* 확정된 내 수업 */
+
+.student-upcoming-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.student-upcoming-card {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 16px;
+  border: 1px solid #e5e9ef;
+  border-radius: 12px;
+  background: #fafbfd;
+}
+
+.student-upcoming-date {
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  gap: 3px;
+  min-width: 120px;
+}
+
+.student-upcoming-date strong {
+  color: #2b3240;
+  font-size: 15px;
+  font-weight: 800;
+}
+
+.student-upcoming-date span {
+  color: #4f6ecb;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.student-upcoming-body {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.student-upcoming-body strong {
+  color: #343a46;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.student-upcoming-body span {
+  color: #6b7280;
+  font-size: 13px;
+}
+
+.student-foot-note {
+  margin: 22px 0 0;
+  color: #9aa1ab;
+  font-size: 12px;
+  text-align: center;
+}
+
+@media (max-width: 768px) {
+  .student-topbar-inner {
+    padding: 12px 16px;
+  }
+
+  .student-brand strong {
+    font-size: 16px;
+  }
+
+  .student-brand span {
+    font-size: 11px;
+  }
+
+  .student-brand-icon {
+    width: 36px;
+    height: 36px;
+    border-radius: 10px;
+    font-size: 20px;
+  }
+
+  .student-main {
+    padding: 20px 16px 48px;
+  }
+
+  .student-login-card {
+    margin-top: 16px;
+    padding: 28px 20px 22px;
+    border-radius: 16px;
+  }
+
+  .student-hello {
+    flex-direction: column;
+  }
+
+  .student-hello h1 {
+    font-size: 21px;
+  }
+
+  .student-section {
+    padding: 18px 16px;
+    border-radius: 14px;
+  }
+
+  .student-coaching-card {
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .student-coaching-date {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    min-width: 0;
+    padding-right: 0;
+    padding-bottom: 10px;
+    border-right: 0;
+    border-bottom: 1px solid #e7eaf0;
+  }
+
+  .student-coaching-actions {
+    justify-content: stretch;
+  }
+
+  .student-coaching-actions .student-primary-button,
+  .student-coaching-actions .student-secondary-button {
+    flex: 1;
+    width: auto;
+  }
+
+  .student-form-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .student-form-actions .student-primary-button {
+    width: 100%;
+  }
+
+  .student-upcoming-card {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 6px;
   }
 }

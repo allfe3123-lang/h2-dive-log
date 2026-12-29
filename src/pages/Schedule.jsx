@@ -1,6 +1,55 @@
 import { useEffect, useState } from 'react'
 import { supabase } from '../supabase'
 
+const POOL_LOCATIONS = ['시흥', '용인', '일산', '잠실', '성남', '가평', '부천']
+
+const COACHING_START_TIMES = [
+  '07:00', '07:30',
+  '08:00', '08:30',
+  '09:00', '09:30',
+  '10:00', '10:30',
+  '11:00', '11:30',
+  '12:00', '12:30',
+  '13:00', '13:30',
+  '14:00', '14:30',
+  '15:00', '15:30',
+  '16:00', '16:30',
+  '17:00', '17:30',
+  '18:00', '18:30',
+  '19:00', '19:30',
+  '20:00',
+]
+
+const COACHING_END_TIMES = [
+  '10:30',
+  '11:00', '11:30',
+  '12:00', '12:30',
+  '13:00', '13:30',
+  '14:00', '14:30',
+  '15:00', '15:30',
+  '16:00', '16:30',
+  '17:00', '17:30',
+  '18:00', '18:30',
+  '19:00', '19:30',
+  '20:00', '20:30',
+  '21:00', '21:30',
+  '22:00', '22:30',
+  '23:00',
+]
+
+const COACHING_WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토']
+
+function isCoachingLesson(lesson) {
+  return !!lesson && (lesson.is_coaching === true || lesson.lesson_type === '코칭반')
+}
+
+function getWeekdayText(dateString) {
+  if (!dateString) return ''
+  const date = new Date(`${dateString}T00:00:00`)
+  if (Number.isNaN(date.getTime())) return ''
+  return COACHING_WEEKDAYS[date.getDay()]
+}
+
 function Schedule({ loadMembers }) {
   const [lessons, setLessons] = useState([])
   const [members, setMembers] = useState([])
@@ -16,6 +65,21 @@ function Schedule({ loadMembers }) {
   const [customLocation, setCustomLocation] = useState(false)
 
   const [groupRegistrations, setGroupRegistrations] = useState({})
+
+  const [coachingRequests, setCoachingRequests] = useState([])
+  const [allMembers, setAllMembers] = useState([])
+  const [showCoachingForm, setShowCoachingForm] = useState(false)
+  const [editingCoaching, setEditingCoaching] = useState(null)
+  const [customCoachingLocation, setCustomCoachingLocation] = useState(false)
+  const [coachingSaving, setCoachingSaving] = useState(false)
+  const [coachingForm, setCoachingForm] = useState({
+    lesson_date: '',
+    start_time: '',
+    end_time: '',
+    location: '',
+    max_capacity: '',
+    memo: '',
+  })
 
   const [form, setForm] = useState({
   member_id: '',
@@ -33,6 +97,8 @@ function Schedule({ loadMembers }) {
   useEffect(() => {
     loadMembers()
     loadLessons()
+    loadCoachingRequests()
+    loadAllMembers()
   }, [])
 
   // =========================
@@ -150,6 +216,55 @@ function Schedule({ loadMembers }) {
 }
 
   // =========================
+  // 코칭반 신청자 불러오기
+  // =========================
+
+  async function loadCoachingRequests() {
+    const { data, error } = await supabase
+      .from('lesson_requests')
+      .select('*')
+      .eq('request_type', 'coaching')
+      .in('status', ['pending', 'approved'])
+      .order('created_at', { ascending: true })
+
+    if (error) {
+      console.error(error)
+      return
+    }
+
+    setCoachingRequests(data || [])
+  }
+
+  async function loadAllMembers() {
+    const { data, error } = await supabase
+      .from('members')
+      .select('id, name, phone')
+
+    if (error) {
+      console.error(error)
+      return
+    }
+
+    setAllMembers(data || [])
+  }
+
+  function getCoachingRequestsFor(lessonId) {
+    return coachingRequests.filter(
+      (request) =>
+        String(request.coaching_lesson_id) === String(lessonId) &&
+        ['pending', 'approved'].includes(request.status)
+    )
+  }
+
+  function getMemberInfo(memberId) {
+    return (
+      allMembers.find((member) => String(member.id) === String(memberId)) ||
+      members.find((member) => String(member.id) === String(memberId)) ||
+      null
+    )
+  }
+
+  // =========================
   // 날짜 관련
   // =========================
 
@@ -257,6 +372,8 @@ function Schedule({ loadMembers }) {
 
   function openLessonForm() {
     setEditingLesson(null)
+    setShowCoachingForm(false)
+    setEditingCoaching(null)
 
     const defaultDate =
       selectedDate || getToday()
@@ -277,6 +394,11 @@ function Schedule({ loadMembers }) {
     setShowForm(true)
   }
   async function openEditForm(lesson) {
+  if (isCoachingLesson(lesson)) {
+    openCoachingForm(lesson)
+    return
+  }
+
   setEditingLesson(lesson)
 
   // 수정 화면에서도 이 회원의 수강권 목록을 다시 불러오기
@@ -646,8 +768,9 @@ if (loadMembers) {
   const memberName =
     lesson.members?.name || '회원'
 
-  let message =
-    `${memberName}님의 ${lesson.lesson_date} 수업을 삭제할까요?`
+  let message = isCoachingLesson(lesson)
+    ? `코칭반 ${lesson.lesson_date} 일정을 삭제할까요?\n\n신청자 명단도 함께 삭제됩니다.`
+    : `${memberName}님의 ${lesson.lesson_date} 수업을 삭제할까요?`
 
   if (lesson.count_deducted) {
     message +=
@@ -674,7 +797,167 @@ if (loadMembers) {
   alert('수업이 삭제되었습니다.')
 
   await loadLessons()
+  await loadCoachingRequests()
 }
+
+  // =========================
+  // 코칭반 일정 (신청자 명단 포함)
+  // =========================
+
+  function openCoachingForm(lesson = null) {
+    setShowForm(false)
+    setEditingLesson(null)
+
+    if (lesson) {
+      const location = lesson.location || ''
+      const knownLocation = POOL_LOCATIONS.includes(location)
+
+      setEditingCoaching(lesson)
+      setCustomCoachingLocation(location !== '' && !knownLocation)
+      setCoachingForm({
+        lesson_date: lesson.lesson_date || '',
+        start_time: lesson.start_time ? lesson.start_time.slice(0, 5) : '',
+        end_time: lesson.end_time ? lesson.end_time.slice(0, 5) : '',
+        location: knownLocation ? location : location ? '기타' : '',
+        max_capacity: lesson.max_capacity ?? '',
+        memo: lesson.memo || '',
+      })
+    } else {
+      setEditingCoaching(null)
+      setCustomCoachingLocation(false)
+      setCoachingForm({
+        lesson_date: selectedDate || getToday(),
+        start_time: '',
+        end_time: '',
+        location: '',
+        max_capacity: '',
+        memo: '',
+      })
+    }
+
+    setShowCoachingForm(true)
+
+    window.scrollTo({
+      top: 0,
+      behavior: 'smooth',
+    })
+  }
+
+  function closeCoachingForm() {
+    setShowCoachingForm(false)
+    setEditingCoaching(null)
+    setCustomCoachingLocation(false)
+  }
+
+  function handleCoachingChange(e) {
+    const { name, value } = e.target
+
+    if (name === 'start_time') {
+      let endTime = ''
+
+      if (value) {
+        const [hour, minute] = value.split(':').map(Number)
+        const endHour = hour + 3
+
+        if (endHour < 24) {
+          endTime = `${String(endHour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`
+        }
+      }
+
+      setCoachingForm((prev) => ({
+        ...prev,
+        start_time: value,
+        end_time: endTime || prev.end_time,
+      }))
+
+      return
+    }
+
+    setCoachingForm((prev) => ({
+      ...prev,
+      [name]: value,
+    }))
+  }
+
+  async function handleCoachingSave(e) {
+    e.preventDefault()
+
+    if (!coachingForm.lesson_date) {
+      alert('코칭반 날짜를 선택해주세요.')
+      return
+    }
+
+    if (!coachingForm.start_time) {
+      alert('시작 시간을 선택해주세요.')
+      return
+    }
+
+    if (!coachingForm.location) {
+      alert('풀장을 선택해주세요.')
+      return
+    }
+
+    const capacity = coachingForm.max_capacity
+      ? Number(coachingForm.max_capacity)
+      : null
+
+    if (capacity !== null && (!Number.isFinite(capacity) || capacity < 1)) {
+      alert('정원은 1명 이상 숫자로 입력해주세요.')
+      return
+    }
+
+    setCoachingSaving(true)
+
+    const coachingData = {
+      lesson_date: coachingForm.lesson_date,
+      start_time: coachingForm.start_time,
+      end_time: coachingForm.end_time || null,
+      lesson_type: '코칭반',
+      location: coachingForm.location,
+      memo: coachingForm.memo || null,
+      is_coaching: true,
+      max_capacity: capacity,
+    }
+
+    let error = null
+
+    if (editingCoaching) {
+      const result = await supabase
+        .from('lessons')
+        .update(coachingData)
+        .eq('id', editingCoaching.id)
+
+      error = result.error
+    } else {
+      const result = await supabase.from('lessons').insert([
+        {
+          ...coachingData,
+          member_id: null,
+          registration_id: null,
+          group_id: null,
+          status: 'scheduled',
+          count_deducted: false,
+        },
+      ])
+
+      error = result.error
+    }
+
+    if (error) {
+      console.error(error)
+      alert(`코칭반 일정 저장 실패: ${error.message}`)
+      setCoachingSaving(false)
+      return
+    }
+
+    setShowCoachingForm(false)
+    setEditingCoaching(null)
+    setCustomCoachingLocation(false)
+    setCoachingSaving(false)
+
+    await loadLessons()
+    await loadCoachingRequests()
+  }
   // =========================
   // 표시용 함수
   // =========================
@@ -744,6 +1027,17 @@ const visibleLessons = selectedDate
       )
     })
 
+const coachingLessonsForRoster = lessons
+  .filter(
+    (lesson) =>
+      isCoachingLesson(lesson) && lesson.lesson_date >= getToday()
+  )
+  .sort((a, b) =>
+    `${a.lesson_date} ${a.start_time || ''}`.localeCompare(
+      `${b.lesson_date} ${b.start_time || ''}`
+    )
+  )
+
   // =========================
   // 화면
   // =========================
@@ -759,12 +1053,22 @@ const visibleLessons = selectedDate
           </p>
         </div>
 
-        <button
-          className="primary-button"
-          onClick={openLessonForm}
-        >
-          + 수업 등록
-        </button>
+        <div className="schedule-header-actions">
+          <button
+            type="button"
+            className="secondary-button"
+            onClick={() => openCoachingForm()}
+          >
+            + 코칭반 등록
+          </button>
+
+          <button
+            className="primary-button"
+            onClick={openLessonForm}
+          >
+            + 수업 등록
+          </button>
+        </div>
       </div>
 
       {/* =====================
@@ -1262,6 +1566,180 @@ const visibleLessons = selectedDate
       )}
 
       {/* =====================
+          코칭반 일정 등록
+      ====================== */}
+
+      {showCoachingForm && (
+        <section className="panel member-form-panel">
+          <h2>
+            {editingCoaching ? '코칭반 일정 수정' : '새 코칭반 일정 등록'}
+          </h2>
+
+          <form className="member-form" onSubmit={handleCoachingSave}>
+            <div className="form-field">
+              <label>
+                코칭반 날짜 <span className="required">*</span>
+              </label>
+
+              <input
+                type="date"
+                value={coachingForm.lesson_date}
+                onChange={(e) =>
+                  setCoachingForm((prev) => ({
+                    ...prev,
+                    lesson_date: e.target.value,
+                  }))
+                }
+                required
+              />
+            </div>
+
+            <div className="form-field">
+              <label>정원 (명)</label>
+
+              <input
+                type="number"
+                min="1"
+                name="max_capacity"
+                value={coachingForm.max_capacity}
+                onChange={handleCoachingChange}
+                placeholder="비워두면 정원 제한 없음"
+              />
+
+              <small className="form-help">
+                수강생 화면에 현재 신청 인원 / 정원으로 표시됩니다.
+              </small>
+            </div>
+
+            <div className="form-field">
+              <label>
+                시작 시간 <span className="required">*</span>
+              </label>
+
+              <select
+                name="start_time"
+                value={coachingForm.start_time}
+                onChange={handleCoachingChange}
+                required
+              >
+                <option value="">시작 시간 선택</option>
+
+                {COACHING_START_TIMES.map((time) => (
+                  <option key={time} value={time}>
+                    {time}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="form-field">
+              <label>종료 시간</label>
+
+              <select
+                name="end_time"
+                value={coachingForm.end_time}
+                onChange={handleCoachingChange}
+              >
+                <option value="">종료 시간 선택</option>
+
+                {COACHING_END_TIMES.map((time) => (
+                  <option key={time} value={time}>
+                    {time}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="form-field form-field-full">
+              <label>
+                풀장 <span className="required">*</span>
+              </label>
+
+              <select
+                value={customCoachingLocation ? '기타' : coachingForm.location}
+                onChange={(e) => {
+                  const value = e.target.value
+
+                  if (value === '기타') {
+                    setCustomCoachingLocation(true)
+
+                    setCoachingForm((prev) => ({
+                      ...prev,
+                      location: '',
+                    }))
+                  } else {
+                    setCustomCoachingLocation(false)
+
+                    setCoachingForm((prev) => ({
+                      ...prev,
+                      location: value,
+                    }))
+                  }
+                }}
+              >
+                <option value="">풀장 선택</option>
+
+                {POOL_LOCATIONS.map((pool) => (
+                  <option key={pool} value={pool}>
+                    {pool}
+                  </option>
+                ))}
+
+                <option value="기타">기타 (직접입력)</option>
+              </select>
+
+              {customCoachingLocation && (
+                <input
+                  type="text"
+                  value={coachingForm.location}
+                  onChange={(e) =>
+                    setCoachingForm((prev) => ({
+                      ...prev,
+                      location: e.target.value,
+                    }))
+                  }
+                  placeholder="풀장 이름을 직접 입력하세요"
+                />
+              )}
+            </div>
+
+            <div className="form-field form-field-full">
+              <label>코칭반 안내 (수강생 화면에 표시)</label>
+
+              <textarea
+                name="memo"
+                value={coachingForm.memo}
+                onChange={handleCoachingChange}
+                placeholder="예: 무제한 강습 수강생 대상 코칭반 / 레벨 체크 후 그룹 코칭"
+              />
+            </div>
+
+            <div className="form-actions">
+              <button
+                type="button"
+                className="secondary-button"
+                onClick={closeCoachingForm}
+              >
+                취소
+              </button>
+
+              <button
+                type="submit"
+                className="primary-button"
+                disabled={coachingSaving}
+              >
+                {coachingSaving
+                  ? '저장 중...'
+                  : editingCoaching
+                    ? '수정 완료'
+                    : '코칭반 등록'}
+              </button>
+            </div>
+          </form>
+        </section>
+      )}
+
+      {/* =====================
     달력
 ====================== */}
 
@@ -1370,15 +1848,22 @@ const visibleLessons = selectedDate
   const groupCount =
     lesson.group_members?.length || 1
 
-  const displayName =
-    groupCount > 1
+  const coachingLesson = isCoachingLesson(lesson)
+
+  const coachingCount = coachingLesson
+    ? getCoachingRequestsFor(lesson.id).length
+    : 0
+
+  const displayName = coachingLesson
+    ? `코칭반 ${coachingCount}${lesson.max_capacity ? `/${lesson.max_capacity}` : ''}`
+    : groupCount > 1
       ? `${lesson.members?.name || ''} 외 ${groupCount - 1}명`
       : lesson.members?.name || ''
 
   return (
     <div
       key={lesson.group_id || lesson.id}
-      className={`schedule-event ${lesson.status}`}
+      className={`schedule-event ${lesson.status}${coachingLesson ? ' coaching-event' : ''}`}
     >
       <span className="schedule-event-time">
         {lesson.location || '-'}
@@ -1432,6 +1917,12 @@ const visibleLessons = selectedDate
 
   const isGroup = !!lesson.group_id
 
+  const coachingLesson = isCoachingLesson(lesson)
+
+  const coachingRequestsForLesson = coachingLesson
+    ? getCoachingRequestsFor(lesson.id)
+    : []
+
   return (
     <div
       key={lesson.group_id || lesson.id}
@@ -1446,7 +1937,14 @@ const visibleLessons = selectedDate
               ` ~ ${formatTime(lesson.end_time)}`}
           </strong>
 
-          {isGroup && (
+          {coachingLesson && (
+            <span className="mobile-group-badge">
+              코칭반 {coachingRequestsForLesson.length}명
+              {lesson.max_capacity ? ` / 정원 ${lesson.max_capacity}명` : ''}
+            </span>
+          )}
+
+          {isGroup && !coachingLesson && (
             <span className="mobile-group-badge">
               그룹 {groupMembers.length}명
             </span>
@@ -1480,8 +1978,36 @@ const visibleLessons = selectedDate
         </div>
       </div>
 
-      {/* 그룹레슨 */}
-      {isGroup ? (
+      {/* 코칭반 */}
+      {coachingLesson ? (
+        <div className="mobile-group-members">
+          <span className="mobile-group-title">
+            신청자 {coachingRequestsForLesson.length}명
+            {lesson.max_capacity ? ` / 정원 ${lesson.max_capacity}명` : ''}
+          </span>
+
+          {coachingRequestsForLesson.length === 0 ? (
+            <div className="mobile-coaching-empty">
+              아직 신청자가 없습니다.
+            </div>
+          ) : (
+            coachingRequestsForLesson.map((request) => {
+              const member = getMemberInfo(request.member_id)
+
+              return (
+                <div key={request.id} className="mobile-group-member">
+                  <div>
+                    <strong>{member?.name || '-'}</strong>
+                    <span>{member?.phone || ''}</span>
+                  </div>
+
+                  <span className="lesson-status scheduled">신청 완료</span>
+                </div>
+              )
+            })
+          )}
+        </div>
+      ) : isGroup ? (
         <div className="mobile-group-members">
           <span className="mobile-group-title">
             참여회원
@@ -1554,7 +2080,7 @@ const visibleLessons = selectedDate
 
       {lesson.memo && (
         <div className="mobile-lesson-memo">
-          <span>특이사항</span>
+          <span>{coachingLesson ? '코칭반 안내' : '특이사항'}</span>
 
           <p>{lesson.memo}</p>
         </div>
@@ -1570,7 +2096,7 @@ const visibleLessons = selectedDate
           수정
         </button>
 
-        {lesson.status !== 'attended' && (
+        {!coachingLesson && lesson.status !== 'attended' && (
           <button
             type="button"
             className="attended-action"
@@ -1600,6 +2126,100 @@ const visibleLessons = selectedDate
   </div>
 )}
 </section>
+
+      {/* =====================
+          코칭반 신청자 명단
+      ====================== */}
+
+      {coachingLessonsForRoster.length > 0 && (
+        <section className="panel">
+          <div className="panel-title member-list-title">
+            <h2>🤝 코칭반 신청자 명단</h2>
+            <span>{coachingLessonsForRoster.length}개 일정</span>
+          </div>
+
+          <div className="coaching-roster-list">
+            {coachingLessonsForRoster.map((lesson) => {
+              const roster = getCoachingRequestsFor(lesson.id)
+
+              return (
+                <div key={lesson.id} className="coaching-roster-card">
+                  <div className="coaching-roster-head">
+                    <div>
+                      <strong>
+                        {lesson.lesson_date} ({getWeekdayText(lesson.lesson_date)}){' '}
+                        {formatTime(lesson.start_time)}
+                        {lesson.end_time
+                          ? ` ~ ${formatTime(lesson.end_time)}`
+                          : ''}
+                      </strong>
+
+                      <span>
+                        📍 {lesson.location || '-'} · 신청 {roster.length}명
+                        {lesson.max_capacity
+                          ? ` / 정원 ${lesson.max_capacity}명`
+                          : ''}
+                      </span>
+                    </div>
+
+                    <button
+                      type="button"
+                      className="lesson-action"
+                      onClick={() => openCoachingForm(lesson)}
+                    >
+                      수정
+                    </button>
+                  </div>
+
+                  {roster.length === 0 ? (
+                    <div className="coaching-roster-empty">
+                      아직 신청자가 없습니다.
+                    </div>
+                  ) : (
+                    <div className="member-table-wrap">
+                      <table className="member-table">
+                        <thead>
+                          <tr>
+                            <th>이름</th>
+                            <th>연락처</th>
+                            <th>신청일</th>
+                            <th>메모</th>
+                            <th>상태</th>
+                          </tr>
+                        </thead>
+
+                        <tbody>
+                          {roster.map((request) => {
+                            const member = getMemberInfo(request.member_id)
+
+                            return (
+                              <tr key={request.id}>
+                                <td>
+                                  <strong>{member?.name || '-'}</strong>
+                                </td>
+                                <td>{member?.phone || '-'}</td>
+                                <td>
+                                  {String(request.created_at || '').slice(0, 10) || '-'}
+                                </td>
+                                <td>{request.memo || '-'}</td>
+                                <td>
+                                  <span className="lesson-status scheduled">
+                                    신청 완료
+                                  </span>
+                                </td>
+                              </tr>
+                            )
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </div>
+              )
+            })}
+          </div>
+        </section>
+      )}
 
       {/* =====================
           수업 목록
@@ -1666,8 +2286,9 @@ const visibleLessons = selectedDate
 
                       <td>
                         <strong>
-                          {lesson.members
-                            ?.name || '-'}
+                          {isCoachingLesson(lesson)
+                            ? '코칭반'
+                            : lesson.members?.name || '-'}
                         </strong>
                       </td>
 
@@ -1682,10 +2303,9 @@ const visibleLessons = selectedDate
                       </td>
 
                       <td>
-                        {lesson
-                          .registrations
-                          ?.ticket_name ||
-                          '-'}
+                        {isCoachingLesson(lesson)
+                          ? `${getCoachingRequestsFor(lesson.id).length}명 신청${lesson.max_capacity ? ` / 정원 ${lesson.max_capacity}명` : ''}`
+                          : lesson.registrations?.ticket_name || '-'}
                       </td>
 
                       <td>
@@ -1718,50 +2338,54 @@ const visibleLessons = selectedDate
   삭제
 </button>
 
-  {lesson.status !== 'attended' && (
-    <button
-      type="button"
-      className="lesson-action attended-action"
-      onClick={() => markAttended(lesson)}
-    >
-      출석
-    </button>
-  )}
+  {!isCoachingLesson(lesson) && (
+    <>
+      {lesson.status !== 'attended' && (
+        <button
+          type="button"
+          className="lesson-action attended-action"
+          onClick={() => markAttended(lesson)}
+        >
+          출석
+        </button>
+      )}
 
-  {lesson.status !== 'cancelled' && (
-    <button
-      type="button"
-      className="lesson-action"
-      onClick={() =>
-        changeStatus(lesson, 'cancelled')
-      }
-    >
-      취소
-    </button>
-  )}
+      {lesson.status !== 'cancelled' && (
+        <button
+          type="button"
+          className="lesson-action"
+          onClick={() =>
+            changeStatus(lesson, 'cancelled')
+          }
+        >
+          취소
+        </button>
+      )}
 
-  {lesson.status !== 'absent' && (
-    <button
-      type="button"
-      className="lesson-action"
-      onClick={() =>
-        changeStatus(lesson, 'absent')
-      }
-    >
-      결석
-    </button>
-  )}
+      {lesson.status !== 'absent' && (
+        <button
+          type="button"
+          className="lesson-action"
+          onClick={() =>
+            changeStatus(lesson, 'absent')
+          }
+        >
+          결석
+        </button>
+      )}
 
-  {lesson.status !== 'scheduled' && (
-    <button
-      type="button"
-      className="lesson-action"
-      onClick={() =>
-        changeStatus(lesson, 'scheduled')
-      }
-    >
-      예정
-    </button>
+      {lesson.status !== 'scheduled' && (
+        <button
+          type="button"
+          className="lesson-action"
+          onClick={() =>
+            changeStatus(lesson, 'scheduled')
+          }
+        >
+          예정
+        </button>
+      )}
+    </>
   )}
 </div>
                       </td>

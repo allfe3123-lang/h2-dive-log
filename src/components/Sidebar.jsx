@@ -1,4 +1,6 @@
-function Sidebar({ page, setPage, handleLogout }) {
+function Sidebar({ page, setPage, handleLogout, pendingRequestCount = 0 }) {
+  const badgeText = pendingRequestCount > 99 ? '99+' : pendingRequestCount
+
   return (
     <>
       {/* =====================
@@ -31,6 +33,17 @@ function Sidebar({ page, setPage, handleLogout }) {
           </button>
 
           <button
+            className={page === 'requests' ? 'nav-active' : ''}
+            onClick={() => setPage('requests')}
+          >
+            <span className="nav-label">신청 관리</span>
+
+            {pendingRequestCount > 0 && (
+              <span className="nav-badge">{badgeText}</span>
+            )}
+          </button>
+
+          <button
             className={page === 'members' ? 'nav-active' : ''}
             onClick={() => setPage('members')}
           >
@@ -44,6 +57,15 @@ function Sidebar({ page, setPage, handleLogout }) {
             수강권 · 결제
           </button>
         </nav>
+
+        <a
+          href="#/student"
+          target="_blank"
+          rel="noreferrer"
+          className="sidebar-student-link"
+        >
+          🧑‍🎓 수강생 페이지
+        </a>
 
         <button
           className="logout"
@@ -71,6 +93,19 @@ function Sidebar({ page, setPage, handleLogout }) {
         >
           <span>📅</span>
           <small>스케줄</small>
+        </button>
+
+        <button
+          className={page === 'requests' ? 'mobile-nav-active' : ''}
+          onClick={() => setPage('requests')}
+        >
+          <span className="mobile-nav-icon-wrap">
+            📝
+            {pendingRequestCount > 0 && (
+              <span className="mobile-nav-badge">{badgeText}</span>
+            )}
+          </span>
+          <small>신청</small>
         </button>
 
         <button

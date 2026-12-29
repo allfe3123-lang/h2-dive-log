@@ -867,7 +867,11 @@ if (selectedMember) {
           name="phone"
           value={memberForm.phone}
           onChange={handleMemberChange}
+          placeholder="010-1234-5678"
         />
+        <small className="form-help">
+          수강생 페이지 본인 확인(이름 + 전화번호)에 사용돼요.
+        </small>
       </div>
 
       <div className="form-field">
@@ -1705,7 +1709,12 @@ if (selectedMember) {
                 name="phone"
                 value={memberForm.phone}
                 onChange={handleMemberChange}
+                placeholder="010-1234-5678"
               />
+
+              <small className="form-help">
+                수강생 페이지 본인 확인(이름 + 전화번호)에 사용돼요.
+              </small>
             </div>
 
             <div className="form-field">
