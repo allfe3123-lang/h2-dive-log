@@ -1,0 +1,513 @@
+import { useEffect, useState } from 'react'
+import { supabase } from '../supabase'
+import * as XLSX from 'xlsx'
+async function handleFullBackup() {
+  try {
+    const tables = [
+      {
+        name: '회원',
+        table: 'members',
+        columns: {
+          id: '회원번호',
+          created_at: '등록일시',
+          name: '이름',
+          phone: '연락처',
+          birth_date: '생년월일',
+          start_date: '시작일',
+          acquisition_channel: '유입경로',
+          acquisition_detail: '유입경로 상세',
+          memo: '메모',
+          member_status: '회원상태',
+          active: '활성여부',
+        },
+      },
+      {
+        name: '수강권',
+        table: 'registrations',
+        columns: {
+          id: '수강권번호',
+          created_at: '등록일시',
+          member_id: '회원번호',
+          ticket_name: '수강권명',
+          total_count: '총 횟수',
+          remaining_count: '잔여 횟수',
+          start_date: '시작일',
+          end_date: '종료일',
+          price: '금액',
+          payment_method: '결제수단',
+          memo: '메모',
+          active: '활성여부',
+        },
+      },
+      {
+        name: '수업이력',
+        table: 'lessons',
+        columns: {
+          id: '수업번호',
+          created_at: '등록일시',
+          member_id: '회원번호',
+          registration_id: '수강권번호',
+          lesson_date: '수업일',
+          start_time: '시작시간',
+          end_time: '종료시간',
+          lesson_type: '수업종류',
+          location: '장소',
+          status: '수업상태',
+          count_deducted: '횟수차감여부',
+          memo: '특이사항',
+        },
+      },
+      {
+        name: '결제이력',
+        table: 'payments',
+        columns: {
+          id: '결제번호',
+          created_at: '등록일시',
+          member_id: '회원번호',
+          registration_id: '수강권번호',
+          payment_date: '결제일',
+          amount: '결제금액',
+          payment_method: '결제수단',
+          payment_status: '결제상태',
+          memo: '메모',
+        },
+      },
+      {
+        name: '수강권종류',
+        table: 'ticket_types',
+        columns: {
+          id: '수강권종류번호',
+          created_at: '등록일시',
+          name: '수강권명',
+          total_count: '총 횟수',
+          price: '금액',
+          validity_days: '유효기간(일)',
+          memo: '메모',
+          active: '활성여부',
+        },
+      },
+    ]
+
+    const workbook = XLSX.utils.book_new()
+
+    for (const item of tables) {
+      const { data, error } = await supabase
+        .from(item.table)
+        .select('*')
+        .order('id', { ascending: true })
+
+      if (error) {
+        throw error
+      }
+
+      // 영어 DB 컬럼명을 한글 제목으로 변경
+      const koreanData = (data || []).map((row) => {
+        const converted = {}
+
+        Object.entries(item.columns).forEach(([englishKey, koreanKey]) => {
+          converted[koreanKey] = row[englishKey] ?? ''
+        })
+
+        return converted
+      })
+
+      const worksheet = XLSX.utils.json_to_sheet(koreanData)
+
+      // 보기 좋게 열 너비 설정
+      worksheet['!cols'] = Object.values(item.columns).map((title) => ({
+        wch: Math.max(title.length + 4, 14),
+      }))
+
+      XLSX.utils.book_append_sheet(
+        workbook,
+        worksheet,
+        item.name
+      )
+    }
+
+    const today = new Date()
+    const dateText = [
+      today.getFullYear(),
+      String(today.getMonth() + 1).padStart(2, '0'),
+      String(today.getDate()).padStart(2, '0'),
+    ].join('-')
+
+    XLSX.writeFile(
+      workbook,
+      `강습관리_전체백업_${dateText}.xlsx`
+    )
+
+    alert('전체 데이터 백업이 완료되었습니다.')
+  } catch (error) {
+    console.error(error)
+    alert('백업 중 오류가 발생했습니다.')
+  }
+}
+function Home({ members, setPage }) {
+  const [lessons, setLessons] = useState([])
+  const [loading, setLoading] = useState(true)
+
+  useEffect(() => {
+    loadLessons()
+  }, [])
+
+  async function loadLessons() {
+    setLoading(true)
+
+    const { data, error } = await supabase
+      .from('lessons')
+      .select(`
+        *,
+        members (
+          id,
+          name
+        ),
+        registrations!lessons_registration_id_fkey (
+          id,
+          ticket_name,
+          remaining_count,
+          total_count
+        )
+      `)
+      .order('lesson_date', { ascending: true })
+      .order('start_time', { ascending: true })
+
+    if (error) {
+      console.error(error)
+      setLoading(false)
+      return
+    }
+
+    setLessons(data || [])
+    setLoading(false)
+  }
+
+  function dateToString(date) {
+    const year = date.getFullYear()
+    const month = String(date.getMonth() + 1).padStart(2, '0')
+    const day = String(date.getDate()).padStart(2, '0')
+
+    return `${year}-${month}-${day}`
+  }
+
+  function formatTime(time) {
+    if (!time) return '-'
+    return time.slice(0, 5)
+  }
+
+  function getStatusText(status) {
+    if (status === 'attended') return '출석'
+    if (status === 'cancelled') return '취소'
+    if (status === 'absent') return '결석'
+    return '예정'
+  }
+
+  function getStatusClass(status) {
+    if (status === 'attended') {
+      return 'lesson-status attended'
+    }
+
+    if (status === 'cancelled') {
+      return 'lesson-status cancelled'
+    }
+
+    if (status === 'absent') {
+      return 'lesson-status absent'
+    }
+
+    return 'lesson-status scheduled'
+  }
+
+  function getPreviousMemo(currentLesson) {
+    const previousLessons = lessons
+      .filter((item) => {
+        if (item.member_id !== currentLesson.member_id) {
+          return false
+        }
+
+        if (!item.memo) {
+          return false
+        }
+
+        if (item.lesson_date < currentLesson.lesson_date) {
+          return true
+        }
+
+        if (
+          item.lesson_date === currentLesson.lesson_date &&
+          item.start_time &&
+          currentLesson.start_time &&
+          item.start_time < currentLesson.start_time
+        ) {
+          return true
+        }
+
+        return false
+      })
+      .sort((a, b) => {
+        if (a.lesson_date !== b.lesson_date) {
+          return b.lesson_date.localeCompare(a.lesson_date)
+        }
+
+        return (b.start_time || '').localeCompare(
+          a.start_time || ''
+        )
+      })
+
+    return previousLessons[0]?.memo || '-'
+  }
+
+  const activeMembers = members.filter(
+    (member) => member.active !== false
+  )
+
+  const today = dateToString(new Date())
+
+  const todayLessons = lessons.filter(
+    (lesson) => lesson.lesson_date === today
+  )
+
+  const now = new Date()
+  const dayOfWeek = now.getDay()
+
+  const monday = new Date(now)
+
+  monday.setDate(
+    now.getDate() - (dayOfWeek === 0 ? 6 : dayOfWeek - 1)
+  )
+
+  const sunday = new Date(monday)
+  sunday.setDate(monday.getDate() + 6)
+
+  const mondayString = dateToString(monday)
+  const sundayString = dateToString(sunday)
+
+  const weekLessons = lessons.filter(
+    (lesson) =>
+      lesson.lesson_date >= mondayString &&
+      lesson.lesson_date <= sundayString
+  )
+
+  const lowRemainingMembers = members.filter((member) => {
+    const activeRegistrations =
+      member.registrations?.filter(
+        (registration) =>
+          registration.active !== false &&
+          Number(registration.remaining_count || 0) > 0
+      ) || []
+
+    if (activeRegistrations.length === 0) {
+      return false
+    }
+
+    const totalRemaining = activeRegistrations.reduce(
+      (sum, registration) =>
+        sum + Number(registration.remaining_count || 0),
+      0
+    )
+
+    return totalRemaining <= 3
+  })
+
+  return (
+    <>
+      <div className="page-header">
+        <div>
+          <h1>👋 안녕하세요</h1>
+          <p>오늘의 수업과 회원 현황을 확인하세요.</p>
+        </div>
+      </div>
+
+      <div className="summary-grid">
+        <div className="summary-card">
+          <span>📅 오늘 수업</span>
+          <strong>{todayLessons.length}</strong>
+          <small>건</small>
+        </div>
+
+        <div className="summary-card">
+          <span>🗓️ 이번 주 수업</span>
+          <strong>{weekLessons.length}</strong>
+          <small>건</small>
+        </div>
+
+        <div className="summary-card">
+          <span>👥 활동 회원</span>
+          <strong>{activeMembers.length}</strong>
+          <small>명</small>
+        </div>
+
+        <div className="summary-card">
+          <span>🎫 수강권 3회 이하</span>
+          <strong>{lowRemainingMembers.length}</strong>
+          <small>명</small>
+        </div>
+      </div>
+
+      <section className="panel home-today-lessons">
+        <div className="panel-title member-list-title">
+          <h2>⏰ 오늘의 수업</h2>
+          <span>{todayLessons.length}건</span>
+        </div>
+
+        {loading ? (
+          <div className="empty">
+            오늘 수업을 불러오는 중...
+          </div>
+        ) : todayLessons.length === 0 ? (
+          <div className="empty">
+            오늘 등록된 수업이 없습니다.
+          </div>
+        ) : (
+          <div className="member-table-wrap">
+            <table className="member-table">
+              <thead>
+                <tr>
+                  <th>시간</th>
+                  <th>회원</th>
+                  <th>수업</th>
+                  <th>장소</th>
+                  <th>수강권</th>
+                  <th>상태</th>
+                  <th>직전 특이사항</th>
+                </tr>
+              </thead>
+
+              <tbody>
+                {todayLessons.map((lesson) => (
+                  <tr key={lesson.id}>
+                    <td>
+  <strong className="home-lesson-time">
+    {formatTime(lesson.start_time)}
+    <span> ~ </span>
+    {formatTime(lesson.end_time)}
+  </strong>
+</td>
+
+                    <td>
+  <button
+    type="button"
+    className="member-link"
+    onClick={() => {
+      localStorage.setItem(
+        'openMemberId',
+        String(lesson.member_id)
+      )
+
+      setPage('members')
+    }}
+  >
+    {lesson.members?.name || '-'}
+  </button>
+</td>
+
+                    <td>
+                      {lesson.lesson_type || '-'}
+                    </td>
+
+                    <td>
+                      {lesson.location || '-'}
+                    </td>
+
+                    <td>
+                      {lesson.registrations?.ticket_name || '-'}
+                    </td>
+
+                    <td>
+                      <span
+                        className={getStatusClass(
+                          lesson.status
+                        )}
+                      >
+                        {getStatusText(lesson.status)}
+                      </span>
+                    </td>
+
+                    <td>
+                      {getPreviousMemo(lesson)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+
+      <section className="panel home-quick-links">
+  <div className="panel-title">
+    <h2>🔗 바로가기</h2>
+  </div>
+
+  <div className="quick-link-grid">
+    <a
+      href="https://soomgo.com/profile/users/2024671?quoteId=239766624&from=chatroom"
+      target="_blank"
+      rel="noreferrer"
+      className="quick-link-card soomgo-link"
+    >
+      <div className="quick-link-icon">💬</div>
+
+      <div>
+        <strong>숨고</strong>
+        <span>숨고 프로필 바로가기</span>
+      </div>
+
+      <span className="quick-link-arrow">↗</span>
+    </a>
+
+    <a
+      href="https://eos.aidainternational.org/Login"
+      target="_blank"
+      rel="noreferrer"
+      className="quick-link-card aida-link"
+    >
+      <div className="quick-link-icon">🌊</div>
+
+      <div>
+        <strong>AIDA EOS</strong>
+        <span>프리다이빙 교육 시스템</span>
+      </div>
+
+      <span className="quick-link-arrow">↗</span>
+    </a>
+
+    <a
+  href="https://www.paradive.co.kr/service/pc/index.php?mode=login&url=/service/pc/page/reservation01.php"
+  target="_blank"
+  rel="noreferrer"
+  className="quick-link-card paradive-link"
+>
+  <div className="quick-link-icon">🤿</div>
+
+  <div>
+    <strong>파라다이브</strong>
+    <span>파라다이브 예약 바로가기</span>
+  </div>
+
+  <span className="quick-link-arrow">↗</span>
+</a>
+
+    
+  </div>
+</section>
+
+<div className="home-backup-section">
+  <div>
+    <strong>📦 데이터 백업</strong>
+    <p>회원, 수강권, 수업, 결제 데이터를 엑셀로 보관합니다.</p>
+  </div>
+
+  <button
+    type="button"
+    className="backup-button"
+    onClick={handleFullBackup}
+  >
+    전체 데이터 백업
+  </button>
+</div>
+    </>
+  )
+}
+
+export default Home
