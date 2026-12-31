@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { supabase } from '../supabase'
 import MonthCalendar from '../components/MonthCalendar'
 import { copyText } from '../utils/clipboard'
@@ -39,6 +39,26 @@ const STATUS_LABEL = {
 const PENDING_APPLY_KEY = 'studentPendingApply'
 const PENDING_FORM_DATE_KEY = 'studentPendingFormDate'
 const STUDENT_REDIRECT_HASH = '#/student'
+
+// 강사 미리보기 모드에서 쓰기 동작을 누르면 안내하는 문구
+const PREVIEW_READONLY_MESSAGE =
+  '미리보기 모드에서는 실제 신청·변경이 실행되지 않아요.'
+
+// 미리보기 회원 드롭다운에 표시할 이름표 (이름 · 연락처 끝 4자리 · 등록일 · 구분)
+function previewMemberLabel(member) {
+  const parts = [member.name || `회원 #${member.id}`]
+
+  parts.push(member.phone || '연락처 없음')
+
+  if (member.start_date) {
+    parts.push(String(member.start_date).slice(0, 10))
+  }
+
+  if (member.is_training) parts.push('트레이닝')
+  if (member.active === false) parts.push('비활성')
+
+  return parts.join(' · ')
+}
 
 function pad(value) {
   return String(value).padStart(2, '0')
@@ -82,6 +102,21 @@ function StudentPortal({ onExit }) {
   // 소셜 로그인(카카오/구글) 세션
   const [authUser, setAuthUser] = useState(null)
   const [authChecked, setAuthChecked] = useState(false)
+
+  // 강사(is_admin) 전용 '수강생 화면 미리보기' 상태
+  const [isAdminUser, setIsAdminUser] = useState(false)
+  const [adminChecked, setAdminChecked] = useState(false)
+  const [previewMembers, setPreviewMembers] = useState([])
+  const [previewMembersLoading, setPreviewMembersLoading] = useState(false)
+  const [previewMembersError, setPreviewMembersError] = useState('')
+  const [previewMemberId, setPreviewMemberId] = useState('')
+  const [previewLoading, setPreviewLoading] = useState(false)
+  const [previewError, setPreviewError] = useState('')
+  const previewReqRef = useRef(0)
+
+  // 강사가 회원을 골라 미리보기 중인지 (읽기 전용 모드)
+  const isAdminPreview = isAdminUser && !!previewMemberId
+
   const [portal, setPortal] = useState(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
@@ -187,6 +222,51 @@ function StudentPortal({ onExit }) {
     }
   }, [])
 
+  // =========================
+  // 강사(관리자) 계정 여부 판별
+  //   - 카카오·구글 소셜 로그인 계정은 절대 강사가 아닙니다.
+  //   - 이메일 강사 계정만 서버 is_admin() 으로 한 번 더 확인합니다.
+  // =========================
+  useEffect(() => {
+    let mounted = true
+
+    if (!authUser) {
+      setIsAdminUser(false)
+      // 로그아웃 상태에서는 확인을 끝내지 않은 것으로 둡니다(불필요한 수강생 조회 방지)
+      setAdminChecked(false)
+      return
+    }
+
+    const provider = authUser.app_metadata?.provider
+
+    if (provider === 'kakao' || provider === 'google') {
+      setIsAdminUser(false)
+      setAdminChecked(true)
+      return
+    }
+
+    setAdminChecked(false)
+
+    supabase
+      .rpc('is_admin')
+      .then(({ data, error: rpcError }) => {
+        if (!mounted) return
+
+        // is_admin() 확인이 어려우면 세션 provider 기준(이메일 강사 계정)으로 판단
+        if (rpcError || data == null) {
+          setIsAdminUser(true)
+        } else {
+          setIsAdminUser(data === true)
+        }
+
+        setAdminChecked(true)
+      })
+
+    return () => {
+      mounted = false
+    }
+  }, [authUser])
+
   // OAuth 리다이렉트가 오류로 돌아온 경우 안내 (주소창 정리)
   useEffect(() => {
     const search = new URLSearchParams(window.location.search)
@@ -253,7 +333,9 @@ function StudentPortal({ onExit }) {
   // 내 정보 불러오기 (auth.uid() 기준 my_student_summary)
   // =========================
   const loadPortal = useCallback(async () => {
-    if (!authUser) {
+    // 비로그인 · 강사(관리자) 계정은 수강생 요약(my_student_summary)을 부르지 않습니다.
+    //   강사는 아래 '강사 미리보기'(admin_preview_*)로만 회원 화면을 읽기 전용으로 봅니다.
+    if (!authUser || isAdminUser) {
       setPortal(null)
       setLinkNeeded(false)
       return null
@@ -294,11 +376,12 @@ function StudentPortal({ onExit }) {
     setPortal(data)
     setLinkNeeded(false)
     return data
-  }, [authUser])
+  }, [authUser, isAdminUser])
 
   useEffect(() => {
+    if (!authChecked || !adminChecked) return
     loadPortal()
-  }, [loadPortal])
+  }, [authChecked, adminChecked, loadPortal])
 
   // =========================
   // 내 추천인 현황 불러오기 (my_referral_summary · auth.uid() 기준)
@@ -351,20 +434,205 @@ function StudentPortal({ onExit }) {
   }, [authUser])
 
   useEffect(() => {
+    // 강사 미리보기는 loadPreviewMember 가 추천인 요약을 따로 불러옵니다.
+    if (isAdminUser) return
+
     if (portal) {
       loadReferral()
     } else {
       setReferral(null)
     }
-  }, [portal, loadReferral])
+  }, [portal, loadReferral, isAdminUser])
+
+  // =========================
+  // 강사(is_admin) 전용 — 수강생 화면 미리보기 (읽기 전용)
+  //   - admin_list_preview_members(): 회원 목록(연락처는 마스킹 · 트레이닝 더미는 맨 아래)
+  //   - admin_preview_student_summary(id) / admin_preview_referral_summary(id):
+  //     수강생이 보는 것과 같은 JSON 구조를 회원 기준으로 조회 (DB 쓰기 없음)
+  // =========================
+  const loadPreviewMembers = useCallback(async () => {
+    setPreviewMembersLoading(true)
+    setPreviewMembersError('')
+
+    const { data, error: rpcError } = await supabase.rpc(
+      'admin_list_preview_members'
+    )
+
+    setPreviewMembersLoading(false)
+
+    if (rpcError) {
+      console.error(rpcError)
+      setPreviewMembers([])
+      setPreviewMembersError(
+        '미리 볼 회원 목록을 불러오지 못했어요. SQL 패치(supabase_v2_admin_preview_patch.sql)를 실행했는지 확인해주세요.'
+      )
+      return
+    }
+
+    setPreviewMembers(Array.isArray(data) ? data : [])
+  }, [])
+
+  useEffect(() => {
+    if (!isAdminUser) {
+      setPreviewMembers([])
+      setPreviewMembersError('')
+      return
+    }
+
+    loadPreviewMembers()
+  }, [isAdminUser, loadPreviewMembers])
+
+  const clearPreviewData = useCallback(() => {
+    previewReqRef.current += 1
+
+    setPortal(null)
+    setLinkNeeded(false)
+    setPreviewError('')
+    setPreviewLoading(false)
+    setReferral(null)
+    setReferralError('')
+    setReferralNotice('')
+    setCodeCopied(false)
+    setPayoutType('')
+    setPayoutBank('')
+    setPayoutAccount('')
+    setPayoutHolder('')
+    setPayoutError('')
+    setRefForm({
+      code: '',
+      name: '',
+      phone: '',
+      rewardType: '',
+      bankName: '',
+      accountNumber: '',
+      accountHolder: '',
+      confirmed: false,
+    })
+    setRefFormError('')
+    setLessonForm({
+      date: '',
+      time: '',
+      location: '',
+      customLocation: '',
+      registration_id: '',
+      memo: '',
+    })
+    setFormError('')
+    setFormNotice('')
+    setError('')
+    setNotice('')
+    setModal(null)
+    setApplyTarget(null)
+    setApplyError('')
+    setLoginError('')
+    setLinkError('')
+    setActionLoading('')
+    setSelectedDate(null)
+  }, [])
+
+  const loadPreviewMember = useCallback(async (memberId) => {
+    if (!memberId) return null
+
+    const reqId = previewReqRef.current + 1
+    previewReqRef.current = reqId
+
+    setPreviewLoading(true)
+    setPreviewError('')
+    setError('')
+    setNotice('')
+    setFormError('')
+    setFormNotice('')
+
+    const [summaryRes, referralRes] = await Promise.all([
+      supabase.rpc('admin_preview_student_summary', {
+        p_member_id: Number(memberId),
+      }),
+      supabase.rpc('admin_preview_referral_summary', {
+        p_member_id: Number(memberId),
+      }),
+    ])
+
+    if (previewReqRef.current !== reqId) return null
+
+    setPreviewLoading(false)
+
+    if (summaryRes.error) {
+      console.error(summaryRes.error)
+      setPortal(null)
+      setReferral(null)
+      setPreviewError(
+        '미리보기 정보를 불러오지 못했어요. SQL 패치(supabase_v2_admin_preview_patch.sql) 실행 여부를 확인해주세요.'
+      )
+      return null
+    }
+
+    if (!summaryRes.data?.ok) {
+      setPortal(null)
+      setReferral(null)
+      setPreviewError(
+        summaryRes.data?.message || '미리보기 정보를 불러오지 못했어요.'
+      )
+      return null
+    }
+
+    setPortal(summaryRes.data)
+
+    if (referralRes.error) {
+      console.error(referralRes.error)
+      setReferral(null)
+      setReferralError(
+        '추천인 혜택 정보를 불러오지 못했어요. 잠시 후 다시 시도해주세요.'
+      )
+    } else if (referralRes.data?.ok) {
+      const previewReferral = referralRes.data
+
+      setReferralError('')
+      setReferral(previewReferral)
+
+      // 신청 폼 · 보상 방법 기본값도 실제 수강생 화면과 동일하게 채워 둡니다.
+      setRefForm((prev) => ({
+        ...prev,
+        name: prev.name || previewReferral.name || '',
+        phone:
+          prev.phone ||
+          (previewReferral.phone
+            ? formatPhoneInput(previewReferral.phone)
+            : ''),
+      }))
+
+      if (previewReferral.payout) {
+        setPayoutType((prev) => prev || previewReferral.payout.reward_type || '')
+        setPayoutBank((prev) => prev || previewReferral.payout.bank_name || '')
+        setPayoutAccount(
+          (prev) => prev || previewReferral.payout.account_number || ''
+        )
+        setPayoutHolder(
+          (prev) => prev || previewReferral.payout.account_holder || ''
+        )
+      }
+    } else {
+      setReferral(null)
+    }
+
+    return summaryRes.data
+  }, [])
+
+  // 미리보기 중 쓰기 동작(신청 · 취소 · 저장)을 누르면 DB 호출 대신 alert 로 차단
+  function blockPreviewWrite() {
+    if (!isAdminPreview) return false
+
+    window.alert(PREVIEW_READONLY_MESSAGE)
+    return true
+  }
 
   // 로그인 + 회원 연결이 안 됐으면 첫 1회 연결 모달을 띄웁니다.
+  //   - 강사(관리자) 계정은 수강생 연결 대상이 아니므로 띄우지 않습니다.
   useEffect(() => {
-    if (!authUser) return
+    if (!authUser || isAdminUser || !adminChecked) return
     if (linkNeeded && !linkPromptDismissed) {
       setModal((prev) => (prev === 'apply' ? prev : 'link'))
     }
-  }, [authUser, linkNeeded, linkPromptDismissed])
+  }, [authUser, isAdminUser, adminChecked, linkNeeded, linkPromptDismissed])
 
   const todayString = portal?.today || dateToString(new Date())
 
@@ -378,7 +646,7 @@ function StudentPortal({ onExit }) {
 
   // 소셜 로그인 리다이렉트 후: 하려던 '참가 신청' / '강습 신청'을 이어서 진행
   useEffect(() => {
-    if (!portal) return
+    if (!portal || isAdminUser) return
 
     const pendingApply = sessionStorage.getItem(PENDING_APPLY_KEY)
     const pendingFormDate = sessionStorage.getItem(PENDING_FORM_DATE_KEY)
@@ -439,7 +707,7 @@ function StudentPortal({ onExit }) {
     setApplyError('')
     setApplyTarget(target)
     setModal('apply')
-  }, [portal])
+  }, [portal, isAdminUser])
 
   // =========================
   // 로그인 / 회원 연결 / 로그아웃
@@ -500,6 +768,9 @@ function StudentPortal({ onExit }) {
   async function handleLinkSubmit(e) {
     e.preventDefault()
 
+    // 강사(관리자) 계정은 수강생 연결 대상이 아닙니다.
+    if (isAdminUser) return
+
     const name = nameInput.trim()
     const phone = phoneInput.trim()
 
@@ -546,12 +817,36 @@ function StudentPortal({ onExit }) {
     }
   }
 
+  // =========================
+  // 강사 전용 — 수강생 화면 미리보기 선택 / 종료
+  // =========================
+  async function handlePreviewSelect(e) {
+    const memberId = e.target.value
+
+    clearPreviewData()
+    setPreviewMemberId(memberId)
+
+    if (!memberId) return
+
+    await loadPreviewMember(memberId)
+  }
+
+  function handlePreviewExit() {
+    clearPreviewData()
+    setPreviewMemberId('')
+  }
+
   async function handleLogout() {
     await supabase.auth.signOut()
 
     sessionStorage.removeItem(PENDING_APPLY_KEY)
     sessionStorage.removeItem(PENDING_FORM_DATE_KEY)
 
+    clearPreviewData()
+    setPreviewMemberId('')
+    setPreviewMembers([])
+    setPreviewMembersError('')
+    setPreviewMembersLoading(false)
     setAuthUser(null)
     setPortal(null)
     setLinkNeeded(false)
@@ -629,6 +924,8 @@ function StudentPortal({ onExit }) {
   async function handleSavePayout(e) {
     e.preventDefault()
 
+    if (blockPreviewWrite()) return
+
     setPayoutError('')
     setReferralNotice('')
 
@@ -680,6 +977,8 @@ function StudentPortal({ onExit }) {
 
   async function handleReferralSubmit(e) {
     e.preventDefault()
+
+    if (blockPreviewWrite()) return
 
     setRefFormError('')
     setReferralNotice('')
@@ -880,6 +1179,8 @@ function StudentPortal({ onExit }) {
   // 참가 신청 (달력 → 카드 → 참가 신청)
   // =========================
   function handleApplyClick(item) {
+    if (blockPreviewWrite()) return
+
     setNotice('')
     setError('')
     setApplyError('')
@@ -930,6 +1231,7 @@ function StudentPortal({ onExit }) {
   }
 
   async function handleCoachingApply(item) {
+    if (blockPreviewWrite()) return
     if (!authUser || !item) return
 
     setApplyError('')
@@ -966,6 +1268,7 @@ function StudentPortal({ onExit }) {
   }
 
   async function handleCoachingCancel(item, requestId) {
+    if (blockPreviewWrite()) return
     if (!authUser) return
 
     if (!window.confirm('참가 신청을 취소할까요?')) return
@@ -999,6 +1302,8 @@ function StudentPortal({ onExit }) {
 
   async function handleApplySubmit(e) {
     e.preventDefault()
+
+    if (blockPreviewWrite()) return
 
     if (!authUser || !applyTarget) return
 
@@ -1052,6 +1357,7 @@ function StudentPortal({ onExit }) {
   }
 
   async function handleCancelRequest(request) {
+    if (blockPreviewWrite()) return
     if (!authUser) return
 
     const message =
@@ -1090,6 +1396,8 @@ function StudentPortal({ onExit }) {
 
   async function handleLessonSubmit(e) {
     e.preventDefault()
+
+    if (blockPreviewWrite()) return
 
     if (!authUser) return
 
@@ -1370,6 +1678,74 @@ function StudentPortal({ onExit }) {
       </header>
 
       <main className="student-main">
+        {/* =====================
+            강사(is_admin) 전용 — 수강생 화면 미리보기 바
+            (일반 수강생·비로그인에게는 전혀 보이지 않습니다)
+        ====================== */}
+        {isAdminUser && adminChecked && (
+          <div
+            className="admin-preview-bar"
+            role="region"
+            aria-label="강사 미리보기"
+          >
+            <div className="admin-preview-bar-main">
+              <strong className="admin-preview-bar-title">
+                👁️ 강사 미리보기
+              </strong>
+
+              <select
+                className="admin-preview-select"
+                aria-label="미리 볼 회원 선택"
+                value={previewMemberId}
+                onChange={handlePreviewSelect}
+                disabled={previewMembersLoading || previewLoading}
+              >
+                <option value="">
+                  {previewMembersLoading
+                    ? '회원 목록 불러오는 중...'
+                    : '회원 선택...'}
+                </option>
+                {previewMembers.map((member) => (
+                  <option key={member.id} value={member.id}>
+                    {previewMemberLabel(member)}
+                  </option>
+                ))}
+              </select>
+
+              <button
+                type="button"
+                className="admin-preview-exit"
+                onClick={handlePreviewExit}
+                disabled={!previewMemberId}
+              >
+                미리보기 종료
+              </button>
+            </div>
+
+            <span className="admin-preview-hint">
+              {isAdminPreview
+                ? previewLoading
+                  ? '수강생 화면을 불러오는 중...'
+                  : '읽기 전용 · 실제 신청·취소·변경은 저장되지 않아요.'
+                : '회원을 선택하면 그 수강생에게 보이는 화면 그대로 보여요. (읽기 전용)'}
+            </span>
+
+            {previewMembersError && (
+              <div className="admin-preview-error">{previewMembersError}</div>
+            )}
+          </div>
+        )}
+
+        {isAdminPreview && portal && (
+          <div className="admin-preview-banner" role="status">
+            {`👁️ 강사 미리보기 모드 (읽기 전용) · ${portal.member?.name || ''} — 실제 신청·취소·변경은 실행되지 않아요.`}
+          </div>
+        )}
+
+        {isAdminPreview && previewError && (
+          <div className="student-error-banner">{previewError}</div>
+        )}
+
         {authChecked && portal && (
           <div className="student-account-strip">
             <div className="student-account-text">
@@ -1391,10 +1767,14 @@ function StudentPortal({ onExit }) {
                 type="button"
                 className="student-refresh-button small"
                 onClick={() => {
-                  loadPortal()
+                  if (isAdminPreview) {
+                    loadPreviewMember(previewMemberId)
+                  } else {
+                    loadPortal()
+                  }
                   loadSchedule(calendarDate)
                 }}
-                disabled={loading}
+                disabled={loading || previewLoading}
               >
                 새로고침
               </button>
@@ -1402,7 +1782,7 @@ function StudentPortal({ onExit }) {
           </div>
         )}
 
-        {authChecked && authUser && !portal && (
+        {authChecked && authUser && !isAdminUser && !portal && (
           <div className="student-login-banner">
             <div className="student-account-text">
               <strong>소셜 로그인이 완료됐어요 · 첫 1회만 수강생 정보를 연결해요</strong>

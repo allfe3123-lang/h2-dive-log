@@ -13,6 +13,7 @@
   - 로그인은 **카카오 / 구글 소셜 로그인** (Supabase Auth, PKCE).
   - 첫 로그인 때 한 번만 **이름 + 전화번호로 수강생 정보를 연결**하면, 이후에는 소셜 로그인만으로 내 수강권·신청 내역이 열립니다.
   - 로그인 후 맨 아래 **🎁 추천인 혜택**: 내 추천인 코드 보기·복사, 내 보상 받는 방법(모바일 상품권 / 현금 페이백) 저장, 친구 코드 입력하고 혜택 신청
+  - **👁️ 강사 미리보기 (읽기 전용)**: 강사(이메일) 계정으로 `#/student` 에 들어오면 상단에 **`👁️ 강사 미리보기`** 바가 나타나고, 회원을 고르면 그 수강생이 보는 화면(수강권·수업·신청·추천인 혜택)을 그대로 미리 봅니다. 미리보기 중에는 **참가 신청 · 강습 신청 · 취소 · 추천인 혜택 신청/보상 저장** 버튼을 눌러도 DB 호출 없이 `미리보기 모드에서는 실제 신청·변경이 실행되지 않아요.` 안내만 뜹니다. `미리보기 종료` 를 누르면 원래 화면으로 돌아옵니다. (일반 수강생·비로그인 사용자에게는 보이지 않음)
 
 ## 1. Supabase 설정
 
@@ -26,6 +27,7 @@
 - **수강생 달력에서 '트레이닝' 일정 숨김**: [`supabase_v2_hide_training_patch.sql`](./supabase_v2_hide_training_patch.sql) 내용을 붙여넣고 **Run** (여러 번 실행해도 안전 · 기존 데이터는 수정·삭제하지 않음). 이름에 `트레이닝`이 포함된 더미 회원(예: `트레이닝`, `개인 트레이닝`)의 수업은 **강사 화면에는 그대로** 보이고 **수강생 공개 달력(`#/student`)에서는 완전히 숨겨집니다**(그룹수업에 섞여 있어도 그 회원 행과 인원수에서 제외). 이미 입력해 둔 일정도 다시 입력할 필요 없이 자동으로 숨겨집니다.
 - **수업 RPC 복구**: [`supabase_v2_lesson_rpcs_fix.sql`](./supabase_v2_lesson_rpcs_fix.sql) 내용을 붙여넣고 **Run** — `mark_lesson_attended` · `change_lesson_status` · `delete_lesson_safe` 함수 3종이 없는 DB에서도 출석·취소·결석·예정·삭제 버튼이 정상 작동합니다.
 - **빈 등록일 채우기 (선택)**: [`supabase_v2_backfill_member_dates.sql`](./supabase_v2_backfill_member_dates.sql) 내용을 붙여넣고 **Run** — `members.start_date`(회원 목록 "등록일" / 회원 상세 "최초 등록일")와 `registrations.start_date`(수강권 "시작일")가 **NULL인 행만** 스케줄(`lessons`)의 첫 수업 날짜(`status <> 'cancelled'` 중 가장 이른 `lesson_date`)로 채워집니다. 이미 날짜가 있는 행은 덮어쓰지 않습니다.
+- **강사 전용 수강생 화면 미리보기**: [`supabase_v2_admin_preview_patch.sql`](./supabase_v2_admin_preview_patch.sql) 내용을 붙여넣고 **Run** (여러 번 실행해도 안전 · 기존 함수·데이터는 그대로). 강사(`is_admin()`)만 실행할 수 있는 읽기 전용 RPC 3개(`admin_list_preview_members` · `admin_preview_student_summary` · `admin_preview_referral_summary`)를 추가합니다. 일반 수강생·비로그인(anon)이 호출하면 권한 오류로 차단됩니다.
 
 이 SQL이 하는 일:
 
@@ -46,6 +48,7 @@
 | **트레이닝 일정 숨김** (`supabase_v2_hide_training_patch.sql`) | `_is_training_name()`(회원 이름에서 공백을 뺀 값에 `트레이닝` 포함 여부) · 수강생 공개 달력 RPC `get_public_schedule_summary` 와 `_my_coaching_sessions` 에서 해당 회원 일정·신청 인원수 제외. 강사 달력(`Schedule.jsx`)은 그대로 표시 + `트레이닝` 배지·색상으로 구분 |
 | **수업 RPC 복구** (`supabase_v2_lesson_rpcs_fix.sql`) | `mark_lesson_attended`(출석 + 수강권 1회 차감) · `change_lesson_status`(예정/취소/결석/출석) · `delete_lesson_safe`(차감된 수업 삭제 시 1회 복원) — 모두 `is_admin()` 확인 |
 | **빈 등록일 채우기** (`supabase_v2_backfill_member_dates.sql`) | `members.start_date` · `registrations.start_date` 가 NULL인 행만 `lessons` 의 비취소(`status <> 'cancelled'`) 수업 중 가장 이른 `lesson_date` 로 채움 (이미 있는 값·`end_date`·`birth_date` 는 그대로) |
+| **강사 미리보기 RPC** (`supabase_v2_admin_preview_patch.sql`) | `admin_list_preview_members()`(회원 목록 · 연락처는 가운데 마스킹 + 끝 4자리 · 트레이닝 더미는 맨 아래) · `admin_preview_student_summary(p_member_id)`(`my_student_summary()` 와 동일한 JSON 구조) · `admin_preview_referral_summary(p_member_id)`(`my_referral_summary()` 와 동일한 JSON 구조 · 추천인 코드가 없어도 생성·저장 안 함). 세 함수 모두 `is_admin()` 이 아니면 `RAISE EXCEPTION '관리자 권한이 필요합니다.'` 로 차단 · `anon`/`PUBLIC` 에서 EXECUTE 회수 · `authenticated` 에만 부여 · 읽기 전용(STABLE) |
 
 > 기존 데이터(`members`, `registrations`, `lessons`, `ticket_types`, `payments`)는 건드리지 않습니다.
 > 관리자 계정을 나중에 추가하려면:
@@ -102,6 +105,7 @@ VITE_SUPABASE_ANON_KEY=sb_publishable_...
    - 각 신청: 신청일 · 추천인(이름/코드) · 피추천인(이름/연락처) · 선택 보상(모바일 상품권 / 현금 페이백 + 은행·계좌번호·예금주, 복사 버튼) · 추천인 보상 · 지급일
    - 상태: **대기 → 출석확인(승인) → 지급완료** / **반려**(사유 메모 필수). 되돌리기도 가능
    - 정규 과정 첫 강습 출석을 확인한 뒤 승인, 실제 10,000원 지급 후 지급완료를 누릅니다.
+6. **👁️ 강사 미리보기**: 강사로 로그인한 상태에서 `#/student` 로 들어오면 상단 `👁️ 강사 미리보기` 바에서 회원을 골라 그 수강생이 보는 화면(내 수강권·수업·신청 내역·추천인 혜택)을 그대로 확인합니다. 읽기 전용이라 어떤 신청·취소·저장 버튼을 눌러도 실행되지 않고, `미리보기 종료` 로 돌아옵니다.
 
 ### 수강생 (`#/student`)
 1. 주소 `…/#/student` 접속 → **로그인 없이도 이번 달 달력**이 바로 보입니다 (시간 · 풀장 · 참석인원수).
