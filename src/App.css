@@ -6656,9 +6656,15 @@ button.quick-link-card {
   font-size: 12px;
 }
 
-/* 모바일 결제 카드 목록 — PC 에서는 숨김 */
-.payment-mobile-list {
-  display: none;
+/* 1줄 결제 표 — 가로 스크롤 랩 (모바일에서도 카드 대신 1줄 표) */
+.table-scroll-wrap {
+  width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+.payment-table-wrap {
+  margin-top: 20px;
 }
 
 /* 회원 목록 정렬 버튼 */
@@ -6712,109 +6718,67 @@ button.quick-link-card {
 }
 
 @media (max-width: 768px) {
+  /* 모바일에서도 결제 내역은 카드 대신 컴팩트 1줄 표 (가로 스크롤) */
   .payment-table-wrap {
-    display: none;
+    margin-top: 14px;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
   }
 
-  .payment-mobile-list {
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-
-    margin-top: 16px;
-  }
-
-  .payment-mobile-card {
-    padding: 14px;
-
-    border: 1px solid #e8ebef;
-    border-radius: 12px;
-    background: #fff;
-  }
-
-  .payment-mobile-card-top {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 10px;
-
-    margin-bottom: 8px;
-  }
-
-  .payment-mobile-card-top > strong {
+  .payment-table-wrap .member-table {
+    width: auto;
     min-width: 0;
-
-    color: #30343a;
-    font-size: 16px;
-    font-weight: 700;
-
-    overflow-wrap: anywhere;
   }
 
-  .payment-mobile-status {
-    flex-shrink: 0;
+  .payment-table-wrap .member-table th,
+  .payment-table-wrap .member-table td {
+    padding: 9px 8px;
+    font-size: 12.5px;
+    line-height: 1.35;
     white-space: nowrap;
+    vertical-align: middle;
   }
 
-  .payment-mobile-amount {
-    margin-bottom: 12px;
-
-    color: #23272e;
-    font-size: 20px;
-    font-weight: 700;
+  .payment-table-wrap .member-table th {
+    padding-top: 8px;
+    padding-bottom: 8px;
+    font-size: 11.5px;
+    font-weight: 600;
   }
 
-  .payment-mobile-grid {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 10px 12px;
+  .payment-table-wrap .member-table td strong {
+    font-size: 12.5px;
   }
 
-  .payment-mobile-grid > div {
-    display: flex;
-    flex-direction: column;
+  .payment-table-wrap .member-table th:first-child,
+  .payment-table-wrap .member-table td:first-child {
+    padding-left: 10px;
+  }
+
+  .payment-table-wrap .member-table th:last-child,
+  .payment-table-wrap .member-table td:last-child {
+    padding-right: 10px;
+  }
+
+  .payment-table-wrap .payment-delete-button {
+    padding: 4px 8px;
+    border-radius: 6px;
+    font-size: 11.5px;
+  }
+
+  .payment-table-wrap .payment-action-buttons {
     gap: 4px;
-    min-width: 0;
   }
 
-  .payment-mobile-grid span,
-  .payment-mobile-memo span {
-    color: #8a9098;
+  .payment-table-wrap .lesson-action {
+    padding: 4px 8px;
+    font-size: 11.5px;
+  }
+
+  .payment-table-wrap .status-active,
+  .payment-table-wrap .status-inactive {
+    padding: 3px 7px;
     font-size: 11px;
-    font-weight: 600;
-  }
-
-  .payment-mobile-grid strong {
-    color: #454a51;
-    font-size: 13px;
-    font-weight: 600;
-    overflow-wrap: anywhere;
-  }
-
-  .payment-mobile-memo {
-    margin-top: 10px;
-    padding-top: 10px;
-    border-top: 1px solid #eef0f3;
-  }
-
-  .payment-mobile-memo p {
-    margin: 4px 0 0;
-    color: #50555c;
-    font-size: 13px;
-    line-height: 1.5;
-  }
-
-  .payment-mobile-actions {
-    display: flex;
-    justify-content: flex-end;
-    gap: 6px;
-
-    margin-top: 12px;
-  }
-
-  .payment-mobile-actions .secondary-button {
-    padding: 6px 12px;
-    font-size: 12px;
   }
 
   .member-payment-summary {
@@ -6983,5 +6947,161 @@ button.quick-link-card {
   .admin-preview-banner {
     padding: 11px 13px;
     font-size: 13px;
+  }
+}
+
+/* =========================================================
+   수강생 달력 — 코칭반(청록) / 강습반(파랑) 구분 · 범례 · 날짜 클릭 안내
+========================================================= */
+
+/* 상단 작은 범례 */
+.student-calendar-legend {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+
+  margin: 0 0 10px;
+  padding: 0 4px;
+
+  font-size: 12px;
+  line-height: 1.3;
+}
+
+.student-legend-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.student-legend-chip i {
+  display: inline-block;
+
+  width: 11px;
+  height: 11px;
+
+  border-radius: 3px;
+}
+
+.student-legend-chip em {
+  color: #8a9098;
+  font-size: 11px;
+  font-style: normal;
+  font-weight: 600;
+}
+
+.student-legend-chip.coaching {
+  color: #0f766e;
+}
+
+.student-legend-chip.coaching i {
+  background: #14b8a6;
+}
+
+.student-legend-chip.lesson {
+  color: #2459b5;
+}
+
+.student-legend-chip.lesson i {
+  background: #3b82f6;
+}
+
+/* 달력 칸 색상 — 코칭반은 청록/에메랄드, 강습반은 블루 */
+.schedule-event.student-event.is-coaching {
+  background: #e4f7f1;
+  color: #0f766e;
+  box-shadow: inset 3px 0 0 #14b8a6;
+}
+
+.schedule-event.student-event.is-lesson {
+  background: #e8f0ff;
+  color: #2459b5;
+  box-shadow: inset 3px 0 0 #3b82f6;
+}
+
+/* 날짜 클릭 패널 — 일정 카드 (위: 시간·구분 배지·인원 / 아래: 신청 버튼·안내 배너) */
+.student-day-card {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 10px;
+}
+
+.student-day-card.coaching {
+  border-left: 3px solid #14b8a6;
+}
+
+.student-day-card.lesson {
+  border-left: 3px solid #3b82f6;
+}
+
+.student-day-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.student-day-title {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+
+.student-day-type-badge {
+  padding: 3px 8px;
+
+  border-radius: 999px;
+
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+
+.student-day-type-badge.coaching {
+  background: #dcf5ee;
+  color: #0f766e;
+}
+
+.student-day-type-badge.lesson {
+  background: #e2ecff;
+  color: #2459b5;
+}
+
+/* 강습반 조인 안내 배너 */
+.student-day-notice {
+  padding: 9px 11px;
+
+  border-radius: 9px;
+
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.5;
+  letter-spacing: -0.1px;
+}
+
+.student-day-notice.lesson {
+  border: 1px solid #cbdcfb;
+  background: #f2f7ff;
+  color: #2f5aa8;
+}
+
+@media (max-width: 768px) {
+  .student-calendar-legend {
+    margin-bottom: 8px;
+    padding: 0 2px;
+    font-size: 11.5px;
+  }
+
+  .student-day-card-top {
+    gap: 8px;
+  }
+
+  .student-day-notice {
+    font-size: 12px;
   }
 }

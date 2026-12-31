@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { supabase } from '../supabase'
+import { getKstDateParts } from '../utils/kst'
 
 function Payments({ paymentsVersion = 0, onPaymentsChanged }) {
   const [ticketTypes, setTicketTypes] = useState([])
@@ -13,23 +14,19 @@ const [appliedStartDate, setAppliedStartDate] = useState('')
 const [appliedEndDate, setAppliedEndDate] = useState('')
 const [selectedQuickMonth, setSelectedQuickMonth] = useState('')
 function applyMonthFilter(monthOffset = 0) {
-  const now = new Date()
+  // '이번 달'도 항상 한국 시간(KST) 기준
+  const { year: kstYear, month: kstMonth } = getKstDateParts()
+
   const target = new Date(
-    now.getFullYear(),
-    now.getMonth() + monthOffset,
-    1
+    Date.UTC(kstYear, kstMonth - 1 + monthOffset, 1)
   )
 
-
-
-  const year = target.getFullYear()
-  const month = String(target.getMonth() + 1).padStart(2, '0')
+  const year = target.getUTCFullYear()
+  const month = String(target.getUTCMonth() + 1).padStart(2, '0')
 
   const lastDay = new Date(
-    year,
-    target.getMonth() + 1,
-    0
-  ).getDate()
+    Date.UTC(year, target.getUTCMonth() + 1, 0)
+  ).getUTCDate()
 
   const start = `${year}-${month}-01`
   const end = `${year}-${month}-${String(lastDay).padStart(2, '0')}`
@@ -868,9 +865,13 @@ const grandTotal =
           <div className="empty">
             등록된 결제 내역이 없습니다.
           </div>
+        ) : filteredPayments.length === 0 ? (
+          <div className="empty">
+            조회된 결제 내역이 없습니다.
+          </div>
         ) : (
           <>
-            <div className="member-table-wrap payment-table-wrap">
+            <div className="table-scroll-wrap payment-table-wrap">
               <table className="member-table">
                 <thead>
                   <tr>
@@ -946,87 +947,6 @@ const grandTotal =
                   ))}
                 </tbody>
               </table>
-            </div>
-
-            {/* 모바일: 결제 내역 카드 */}
-            <div className="payment-mobile-list">
-              {filteredPayments.length === 0 ? (
-                <div className="empty">
-                  조회된 결제 내역이 없습니다.
-                </div>
-              ) : (
-                filteredPayments.map((payment) => (
-                  <div
-                    key={payment.id}
-                    className="payment-mobile-card"
-                  >
-                    <div className="payment-mobile-card-top">
-                      <strong>
-                        {payment.member_name}
-                      </strong>
-
-                      <span
-                        className={`payment-mobile-status ${getPaymentStatusClass(
-                          payment.payment_status
-                        )}`}
-                      >
-                        {getPaymentStatus(
-                          payment.payment_status
-                        )}
-                      </span>
-                    </div>
-
-                    <div className="payment-mobile-amount">
-                      {formatPrice(payment.amount)}
-                    </div>
-
-                    <div className="payment-mobile-grid">
-                      <div>
-                        <span>결제일</span>
-                        <strong>
-                          {payment.payment_date || '-'}
-                        </strong>
-                      </div>
-
-                      <div>
-                        <span>수강권</span>
-                        <strong>
-                          {payment.ticket_name}
-                        </strong>
-                      </div>
-
-                      <div>
-                        <span>결제수단</span>
-                        <strong>
-                          {payment.payment_method || '-'}
-                        </strong>
-                      </div>
-                    </div>
-
-                    {payment.memo && (
-                      <div className="payment-mobile-memo">
-                        <span>메모</span>
-                        <p>{payment.memo}</p>
-                      </div>
-                    )}
-
-                    <div className="payment-mobile-actions">
-                      <button
-                        type="button"
-                        className="payment-delete-button"
-                        disabled={deletingId !== null}
-                        onClick={() =>
-                          handlePaymentDelete(payment)
-                        }
-                      >
-                        {deletingId === payment.id
-                          ? '삭제 중...'
-                          : '삭제'}
-                      </button>
-                    </div>
-                  </div>
-                ))
-              )}
             </div>
           </>
         )}

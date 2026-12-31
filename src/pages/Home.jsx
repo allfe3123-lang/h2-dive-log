@@ -1,6 +1,11 @@
 import { useEffect, useState } from 'react'
 import { supabase } from '../supabase'
 import * as XLSX from 'xlsx'
+import {
+  addDays,
+  getKstDateString,
+  weekdayOf,
+} from '../utils/kst'
 async function handleFullBackup() {
   try {
     const tables = [
@@ -125,12 +130,7 @@ async function handleFullBackup() {
       )
     }
 
-    const today = new Date()
-    const dateText = [
-      today.getFullYear(),
-      String(today.getMonth() + 1).padStart(2, '0'),
-      String(today.getDate()).padStart(2, '0'),
-    ].join('-')
+    const dateText = getKstDateString()
 
     XLSX.writeFile(
       workbook,
@@ -180,14 +180,6 @@ function Home({ members, setPage, pendingRequestCount = 0 }) {
 
     setLessons(data || [])
     setLoading(false)
-  }
-
-  function dateToString(date) {
-    const year = date.getFullYear()
-    const month = String(date.getMonth() + 1).padStart(2, '0')
-    const day = String(date.getDate()).padStart(2, '0')
-
-    return `${year}-${month}-${day}`
   }
 
   function formatTime(time) {
@@ -261,26 +253,21 @@ function Home({ members, setPage, pendingRequestCount = 0 }) {
     (member) => member.active !== false
   )
 
-  const today = dateToString(new Date())
+  // '오늘'은 PC/폰 시간대와 상관없이 항상 한국 시간(KST) 기준!
+  const today = getKstDateString()
 
   const todayLessons = lessons.filter(
     (lesson) => lesson.lesson_date === today
   )
 
-  const now = new Date()
-  const dayOfWeek = now.getDay()
+  const dayOfWeek = weekdayOf(today)
 
-  const monday = new Date(now)
-
-  monday.setDate(
-    now.getDate() - (dayOfWeek === 0 ? 6 : dayOfWeek - 1)
+  const mondayString = addDays(
+    today,
+    -(dayOfWeek === 0 ? 6 : dayOfWeek - 1)
   )
 
-  const sunday = new Date(monday)
-  sunday.setDate(monday.getDate() + 6)
-
-  const mondayString = dateToString(monday)
-  const sundayString = dateToString(sunday)
+  const sundayString = addDays(mondayString, 6)
 
   const weekLessons = lessons.filter(
     (lesson) =>

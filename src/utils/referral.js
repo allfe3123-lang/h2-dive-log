@@ -2,6 +2,8 @@
 //  - 추천인 · 신규(피추천인) 각 10,000원
 //  - 모바일 상품권 / 현금 페이백 중 택 1
 //  - 정규 과정 첫 강습 출석 확인 후 지급
+import { formatKstDateTime } from './kst'
+
 export const REFERRAL_AMOUNT = 10000
 
 export const REFERRAL_REWARD_LABEL = {
@@ -34,12 +36,5 @@ export function formatPhoneNumber(value) {
 }
 
 export function dateTimeLabel(value) {
-  if (!value) return '-'
-  const date = new Date(value)
-  if (Number.isNaN(date.getTime())) return String(value).slice(0, 10)
-  return `${date.getFullYear()}.${String(date.getMonth() + 1).padStart(2, '0')}.${String(
-    date.getDate()
-  ).padStart(2, '0')} ${String(date.getHours()).padStart(2, '0')}:${String(
-    date.getMinutes()
-  ).padStart(2, '0')}`
+  return formatKstDateTime(value)
 }

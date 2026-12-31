@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { supabase } from '../supabase'
 import MonthCalendar from '../components/MonthCalendar'
+import { getKstDateString, getKstMonthDate } from '../utils/kst'
 
 const POOL_LOCATIONS = ['시흥', '용인', '일산', '잠실', '성남', '가평', '부천']
 
@@ -82,7 +83,7 @@ function Schedule({ loadMembers }) {
   // 수정 중인 원본 lessons 행들 (그룹이면 같은 group_id 행 전체)
   const [editingRows, setEditingRows] = useState([])
 
-  const [calendarDate, setCalendarDate] = useState(new Date())
+  const [calendarDate, setCalendarDate] = useState(() => getKstMonthDate())
   const [selectedDate, setSelectedDate] = useState(null)
   const [customLocation, setCustomLocation] = useState(false)
 
@@ -296,22 +297,9 @@ function Schedule({ loadMembers }) {
   // 날짜 관련
   // =========================
 
-  function dateToString(date) {
-    const year = date.getFullYear()
-
-    const month = String(
-      date.getMonth() + 1
-    ).padStart(2, '0')
-
-    const day = String(
-      date.getDate()
-    ).padStart(2, '0')
-
-    return `${year}-${month}-${day}`
-  }
-
   function getToday() {
-    return dateToString(new Date())
+    // 오늘은 항상 한국 시간(KST) 기준
+    return getKstDateString()
   }
 
   function changeMonth(amount) {
@@ -1136,9 +1124,7 @@ const coachingLessonsForRoster = lessons
   // =========================
 
   function goToday() {
-    const today = new Date()
-
-    setCalendarDate(new Date(today.getFullYear(), today.getMonth(), 1))
+    setCalendarDate(getKstMonthDate())
     setSelectedDate(getToday())
   }
 

@@ -1,4 +1,5 @@
 import { useMemo } from 'react'
+import { getKstDateString } from '../utils/kst'
 
 const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토']
 
@@ -11,7 +12,8 @@ function dateToString(date) {
 }
 
 function getTodayString() {
-  return dateToString(new Date())
+  // 오늘 표시도 항상 한국 시간(KST) 기준
+  return getKstDateString()
 }
 
 // =========================================================

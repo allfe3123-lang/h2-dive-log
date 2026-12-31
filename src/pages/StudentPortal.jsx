@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { supabase } from '../supabase'
 import MonthCalendar from '../components/MonthCalendar'
 import { copyText } from '../utils/clipboard'
+import { getKstDateString, getKstMonthDate } from '../utils/kst'
 import {
   REFERRAL_REWARD_LABEL,
   REFERRAL_STATUS_LABEL,
@@ -62,10 +63,6 @@ function previewMemberLabel(member) {
 
 function pad(value) {
   return String(value).padStart(2, '0')
-}
-
-function dateToString(date) {
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`
 }
 
 function timeText(time) {
@@ -140,10 +137,7 @@ function StudentPortal({ onExit }) {
   const [applyError, setApplyError] = useState('')
 
   // 달력 (비로그인도 조회 가능)
-  const [calendarDate, setCalendarDate] = useState(() => {
-    const now = new Date()
-    return new Date(now.getFullYear(), now.getMonth(), 1)
-  })
+  const [calendarDate, setCalendarDate] = useState(() => getKstMonthDate())
   const [selectedDate, setSelectedDate] = useState(null)
   const [scheduleItems, setScheduleItems] = useState([])
   const [scheduleLoading, setScheduleLoading] = useState(true)
@@ -634,7 +628,7 @@ function StudentPortal({ onExit }) {
     }
   }, [authUser, isAdminUser, adminChecked, linkNeeded, linkPromptDismissed])
 
-  const todayString = portal?.today || dateToString(new Date())
+  const todayString = portal?.today || getKstDateString()
 
   const registrations = portal?.registrations || []
   const usableTickets = registrations.filter(
@@ -1110,12 +1104,35 @@ function StudentPortal({ onExit }) {
   }
 
   function goToday() {
-    const today = new Date()
-    setCalendarDate(new Date(today.getFullYear(), today.getMonth(), 1))
-    setSelectedDate(dateToString(today))
+    setCalendarDate(getKstMonthDate())
+    setSelectedDate(getKstDateString())
   }
 
-  // 달력 칸에는 시간 · 풀장 · 참석인원수만 표시
+  // 달력 칸 표시용 문구
+  //   - 코칭반(joinable): 07:00 용인 (1/4)   ← (현재/최대 정원)
+  //   - 강습반: 10:00 잠실 (2명)  · 인원 정보가 없으면 (강습)
+  function calendarItemText(item) {
+    const location = item.location || '풀장 미정'
+    const count = Number(item.attendee_count || 0)
+
+    if (item.joinable) {
+      const capacity = item.capacity == null ? null : Number(item.capacity)
+
+      if (capacity != null) {
+        return `${location} (${count}/${capacity})`
+      }
+
+      return `${location} (${count}명)`
+    }
+
+    if (item.attendee_count == null) {
+      return `${location} (강습)`
+    }
+
+    return `${location} (${count}명)`
+  }
+
+  // 달력 칸: 시간 · 풀장 · 인원 (코칭반 = 청록 / 강습반 = 파랑)
   function renderCalendarEvents(dateString) {
     const items = itemsByDate[dateString] || []
 
@@ -1124,14 +1141,16 @@ function StudentPortal({ onExit }) {
         {items.slice(0, 3).map((item) => (
           <div
             key={item.key || `${item.date}-${item.start_time}-${item.id}`}
-            className="schedule-event scheduled"
+            className={`schedule-event scheduled student-event ${
+              item.joinable ? 'is-coaching' : 'is-lesson'
+            }`}
           >
             <span className="schedule-event-time">
               {timeText(item.start_time)}
             </span>
 
             <span className="schedule-event-name">
-              {item.location || '풀장 미정'} {item.attendee_count}명
+              {calendarItemText(item)}
             </span>
           </div>
         ))}
@@ -1532,7 +1551,9 @@ function StudentPortal({ onExit }) {
     )
   )
 
-  // 날짜를 눌렀을 때 나오는 일정 카드 (시간 · 풀장 · 참석인원수 + 참가 신청 버튼)
+  // 날짜를 눌렀을 때 나오는 일정 카드
+  //   - 코칭반(joinable): 코칭반 배지 + 정원이 남으면 '참여 신청' 버튼
+  //   - 강습반: 강습반 배지 + '일행끼리만 수강' 안내 배너 (자동 합류/신청 버튼 없음)
   function renderDayCard(item) {
     const mine = isMyLesson(item)
     const coaching = coachingSessionFor(item)
@@ -1542,10 +1563,11 @@ function StudentPortal({ onExit }) {
     const capacity = item.capacity == null ? null : Number(item.capacity)
     const isFull = item.joinable && capacity != null && count >= capacity
     const busy = actionLoading === `coaching-${item.id}`
+    const isCoaching = Boolean(item.joinable)
 
     let action = null
 
-    if (item.joinable) {
+    if (isCoaching) {
       if (coaching?.my_request_id) {
         action = (
           <>
@@ -1573,7 +1595,7 @@ function StudentPortal({ onExit }) {
             className="student-primary-button small"
             onClick={() => handleApplyClick(item)}
           >
-            참가 신청
+            참여 신청
           </button>
         )
       }
@@ -1581,36 +1603,44 @@ function StudentPortal({ onExit }) {
       action = <span className="student-day-badge">내 수업</span>
     } else if (pending) {
       action = <span className="student-day-badge waiting">신청 대기 중</span>
-    } else if (!isPast) {
-      action = (
-        <button
-          type="button"
-          className="student-primary-button small"
-          onClick={() => handleApplyClick(item)}
-        >
-          참가 신청
-        </button>
-      )
     }
 
     return (
       <article
         key={item.key || `${item.date}-${item.start_time}-${item.id}`}
-        className="student-day-card"
+        className={`student-day-card ${isCoaching ? 'coaching' : 'lesson'}`}
       >
-        <div className="student-day-card-main">
-          <strong className="student-day-time">
-            {timeText(item.start_time)}
-            {item.end_time ? ` ~ ${timeText(item.end_time)}` : ''}
-          </strong>
+        <div className="student-day-card-top">
+          <div className="student-day-card-main">
+            <div className="student-day-title">
+              <strong className="student-day-time">
+                {timeText(item.start_time)}
+                {item.end_time ? ` ~ ${timeText(item.end_time)}` : ''}
+              </strong>
 
-          <span className="student-day-meta">
-            📍 {item.location || '풀장 미정'} · 참석 {count}명
-            {capacity != null ? ` / 정원 ${capacity}명` : ''}
-          </span>
+              <span
+                className={`student-day-type-badge ${
+                  isCoaching ? 'coaching' : 'lesson'
+                }`}
+              >
+                {isCoaching ? '코칭반' : '강습반'}
+              </span>
+            </div>
+
+            <span className="student-day-meta">
+              📍 {item.location || '풀장 미정'} · 참석 {count}명
+              {capacity != null ? ` / 정원 ${capacity}명` : ''}
+            </span>
+          </div>
+
+          {action && <div className="student-day-card-action">{action}</div>}
         </div>
 
-        {action && <div className="student-day-card-action">{action}</div>}
+        {!isCoaching && !isPast && (
+          <div className="student-day-notice lesson">
+            강습반은 일행끼리만 수강할 수 있어요. 조인을 원하시면 강사에게 문의해 주세요.
+          </div>
+        )}
       </article>
     )
   }
@@ -1831,6 +1861,17 @@ function StudentPortal({ onExit }) {
         {/* =====================
             수업 달력 (첫 화면)
         ====================== */}
+        <div className="student-calendar-legend" aria-label="일정 색상 범례">
+          <span className="student-legend-chip coaching">
+            <i aria-hidden="true" />
+            코칭반 <em>· 현재/정원</em>
+          </span>
+          <span className="student-legend-chip lesson">
+            <i aria-hidden="true" />
+            강습반 <em>· 참석 인원</em>
+          </span>
+        </div>
+
         <MonthCalendar
           calendarDate={calendarDate}
           selectedDate={selectedDate}
@@ -2942,7 +2983,7 @@ function StudentPortal({ onExit }) {
                   >
                     {actionLoading === `coaching-${applyTarget.id}`
                       ? '신청 중...'
-                      : '참가 신청'}
+                      : '참여 신청'}
                   </button>
                 </div>
               </>

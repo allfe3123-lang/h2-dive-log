@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { supabase } from '../supabase'
+import { getKstDateString } from '../utils/kst'
 
 function Members({
   members,
@@ -480,13 +481,8 @@ function lessonStatusText(status) {
 }
 
 function getTodayString() {
-  const now = new Date()
-
-  const year = now.getFullYear()
-  const month = String(now.getMonth() + 1).padStart(2, '0')
-  const day = String(now.getDate()).padStart(2, '0')
-
-  return `${year}-${month}-${day}`
+  // 오늘 날짜는 항상 한국 시간(KST) 기준
+  return getKstDateString()
 }
 
 function openPaymentForm() {
@@ -799,7 +795,7 @@ async function handlePaymentDelete(payment) {
   function openRegistrationForm() {
   setEditingRegistration(null)
 
-  const today = formatDate(new Date())
+  const today = getKstDateString()
 
   setRegistrationForm({
     ticket_type_id: '',
@@ -2266,7 +2262,7 @@ if (selectedMember) {
     </div>
   ) : (
     <>
-      <div className="member-table-wrap payment-table-wrap">
+      <div className="table-scroll-wrap payment-table-wrap">
         <table className="member-table">
           <thead>
             <tr>
@@ -2342,77 +2338,6 @@ if (selectedMember) {
             ))}
           </tbody>
         </table>
-      </div>
-
-      {/* 모바일: 회원 결제이력 카드 */}
-      <div className="payment-mobile-list member-payment-mobile-list">
-        {memberPayments.map((payment) => (
-          <div key={payment.id} className="payment-mobile-card">
-            <div className="payment-mobile-card-top">
-              <strong>
-                {payment.registrations?.ticket_name || '-'}
-              </strong>
-
-              <span
-                className={`payment-mobile-status ${
-                  payment.payment_status === 'paid'
-                    ? 'status-active'
-                    : 'status-inactive'
-                }`}
-              >
-                {payment.payment_status === 'paid'
-                  ? '결제완료'
-                  : payment.payment_status === 'refunded'
-                    ? '환불'
-                    : '미결제'}
-              </span>
-            </div>
-
-            <div className="payment-mobile-amount">
-              {formatPrice(payment.amount)}
-            </div>
-
-            <div className="payment-mobile-grid">
-              <div>
-                <span>결제일</span>
-                <strong>{payment.payment_date || '-'}</strong>
-              </div>
-
-              <div>
-                <span>결제수단</span>
-                <strong>{payment.payment_method || '-'}</strong>
-              </div>
-            </div>
-
-            {payment.memo && (
-              <div className="payment-mobile-memo">
-                <span>메모</span>
-                <p>{payment.memo}</p>
-              </div>
-            )}
-
-            <div className="payment-mobile-actions">
-              <button
-                type="button"
-                className="secondary-button"
-                onClick={() => openPaymentEdit(payment)}
-              >
-                수정
-              </button>
-
-              <button
-                type="button"
-                className="payment-delete-button"
-                disabled={deletingPaymentId !== null}
-                onClick={() => handlePaymentDelete(payment)}
-              >
-                {deletingPaymentId === payment.id
-                  ? '삭제 중...'
-                  : '삭제'}
-              </button>
-            </div>
-          </div>
-        ))}
       </div>
     </>
   )}
