@@ -6,6 +6,7 @@
   - **스케줄 달력**: 수강생 이름 없이 `시간 + 장소(+ 인원/코칭 배지)`만 한 줄에 한 수업씩 표시. 날짜 칸 높이가 내용에 맞게 늘어나 하루에 수업이 2~4개 이상 있어도 여러 줄로 한눈에 보입니다(5개부터는 `+N건`). 이름·수정·삭제는 날짜를 누르면 아래 날짜별 상세에서 확인합니다.
   - **수업 등록/수정**: 폼 맨 위에서 강습생을 검색·선택하고 **`+ 추가`**로 참가자를 한 명씩 추가, `×`로 제거합니다. 참가자별 사용할 수강권은 자동 기본 선택됩니다. 1명이면 개인레슨, 2명 이상이면 자동으로 그룹레슨(같은 `group_id`)으로 저장됩니다. 수정할 때도 같은 참가자 목록에서 추가/제거/수강권 변경이 가능합니다.
   - **회원 상세 › 📝 진도 · 특이사항**: 회원 기본 메모(`members.memo`)와 모든 강습의 특이사항(`lessons.memo`), 직접 남긴 진도 기록(`member_progress_notes`)을 최신순 한 타임라인으로 보여주고 그 자리에서 추가·수정·삭제합니다. 수업 수정 폼의 `진도 · 특이사항` 입력칸도 같은 기록(`lessons.memo`)에 저장됩니다.
+  - **결제 내역 삭제·회원 정렬**: `수강권 · 결제` 탭의 결제 내역과 `회원 › 결제 이력` 모두에서 결제 1건을 확인 팝업 후 삭제합니다(연결된 수강권은 그대로 유지 · PC 표/모바일 카드 모두). 회원 상세에는 `결제완료 합계`가 표시되고, 어느 화면에서 삭제하든 두 화면이 함께 갱신됩니다. 회원 목록은 `등록일 최신순 · 등록일 오래된순 · 가나다 순`으로 정렬하며 등록일이 비어 있는 회원은 항상 맨 아래로 갑니다.
 - 수강생 화면: **`#/student`**
   - **달력이 가장 먼저** 보입니다 (비로그인도 조회 가능). 달력에는 **시간 · 풀장 · 참석인원수만** 표시됩니다.
   - 날짜를 누르면 그날 일정 카드가 나오고 카드 옆 **`참가 신청`** 버튼으로 바로 신청합니다.
@@ -23,6 +24,8 @@
 - **진도 · 특이사항 직접 기록 (선택)**: [`supabase_v2_progress_patch.sql`](./supabase_v2_progress_patch.sql) 내용을 붙여넣고 **Run** (여러 번 실행해도 안전 · 기존 `is_admin()` 함수가 있는 v2 프로젝트에서 실행). 회원 상세의 `진도 · 특이사항`에서 날짜를 골라 남기는 **직접 진도 기록**(`member_progress_notes` 테이블)이 켜집니다. 이 SQL을 실행하지 않아도 기존 회원 메모와 강습 특이사항은 그대로 보이고 편집되며, 화면에 실행 안내가 표시됩니다.
 - 기존 DB 에 `supabase_v2_setup.sql` 을 이미 실행한 상태라면 `supabase_v2_setup.sql` 전체를 다시 실행해도 이 파일과 같은 결과가 됩니다.
 - **수강생 달력에서 '트레이닝' 일정 숨김**: [`supabase_v2_hide_training_patch.sql`](./supabase_v2_hide_training_patch.sql) 내용을 붙여넣고 **Run** (여러 번 실행해도 안전 · 기존 데이터는 수정·삭제하지 않음). 이름에 `트레이닝`이 포함된 더미 회원(예: `트레이닝`, `개인 트레이닝`)의 수업은 **강사 화면에는 그대로** 보이고 **수강생 공개 달력(`#/student`)에서는 완전히 숨겨집니다**(그룹수업에 섞여 있어도 그 회원 행과 인원수에서 제외). 이미 입력해 둔 일정도 다시 입력할 필요 없이 자동으로 숨겨집니다.
+- **수업 RPC 복구**: [`supabase_v2_lesson_rpcs_fix.sql`](./supabase_v2_lesson_rpcs_fix.sql) 내용을 붙여넣고 **Run** — `mark_lesson_attended` · `change_lesson_status` · `delete_lesson_safe` 함수 3종이 없는 DB에서도 출석·취소·결석·예정·삭제 버튼이 정상 작동합니다.
+- **빈 등록일 채우기 (선택)**: [`supabase_v2_backfill_member_dates.sql`](./supabase_v2_backfill_member_dates.sql) 내용을 붙여넣고 **Run** — `members.start_date`(회원 목록 "등록일" / 회원 상세 "최초 등록일")와 `registrations.start_date`(수강권 "시작일")가 **NULL인 행만** 스케줄(`lessons`)의 첫 수업 날짜(`status <> 'cancelled'` 중 가장 이른 `lesson_date`)로 채워집니다. 이미 날짜가 있는 행은 덮어쓰지 않습니다.
 
 이 SQL이 하는 일:
 
@@ -41,6 +44,8 @@
 | 추천인 보안 | `referral_claims`·`member_referral_payouts` 는 **강사(is_admin())만 직접 조회**. 수강생은 RPC 로 본인 것만, 추천인은 친구 이름 마스킹만 확인(연락처·계좌 비노출) |
 | **진도 기록** (`supabase_v2_progress_patch.sql`) | `member_progress_notes` 테이블(회원·날짜·내용, 빈 내용 불가) — 강사(is_admin())만 읽고 쓰기. 기존 `lessons.memo`·`members.memo` 데이터는 건드리지 않고, 화면에서 세 개를 한 타임라인으로 합쳐 보여줍니다 |
 | **트레이닝 일정 숨김** (`supabase_v2_hide_training_patch.sql`) | `_is_training_name()`(회원 이름에서 공백을 뺀 값에 `트레이닝` 포함 여부) · 수강생 공개 달력 RPC `get_public_schedule_summary` 와 `_my_coaching_sessions` 에서 해당 회원 일정·신청 인원수 제외. 강사 달력(`Schedule.jsx`)은 그대로 표시 + `트레이닝` 배지·색상으로 구분 |
+| **수업 RPC 복구** (`supabase_v2_lesson_rpcs_fix.sql`) | `mark_lesson_attended`(출석 + 수강권 1회 차감) · `change_lesson_status`(예정/취소/결석/출석) · `delete_lesson_safe`(차감된 수업 삭제 시 1회 복원) — 모두 `is_admin()` 확인 |
+| **빈 등록일 채우기** (`supabase_v2_backfill_member_dates.sql`) | `members.start_date` · `registrations.start_date` 가 NULL인 행만 `lessons` 의 비취소(`status <> 'cancelled'`) 수업 중 가장 이른 `lesson_date` 로 채움 (이미 있는 값·`end_date`·`birth_date` 는 그대로) |
 
 > 기존 데이터(`members`, `registrations`, `lessons`, `ticket_types`, `payments`)는 건드리지 않습니다.
 > 관리자 계정을 나중에 추가하려면:

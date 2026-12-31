@@ -37,6 +37,13 @@ const [showWelcome, setShowWelcome] = useState(false)
   const [members, setMembers] = useState([])
   const [membersLoading, setMembersLoading] = useState(false)
 
+  // 결제 내역이 바뀌면(삭제 등) 회원 상세의 결제이력과 결제 탭(목록·합계)이
+  // 서로 즉시 갱신되도록 공유하는 버전 키입니다.
+  const [paymentsVersion, setPaymentsVersion] = useState(0)
+  const handlePaymentsChanged = useCallback(() => {
+    setPaymentsVersion((version) => version + 1)
+  }, [])
+
   useEffect(() => {
     function handleHashChange() {
       setRoute(
@@ -336,10 +343,17 @@ console.log('합친결과:', mergedMembers)
             members={members}
             loadMembers={loadMembers}
             membersLoading={membersLoading}
+            paymentsVersion={paymentsVersion}
+            onPaymentsChanged={handlePaymentsChanged}
           />
         )}
 
-        {page === 'payments' && <Payments />}
+        {page === 'payments' && (
+          <Payments
+            paymentsVersion={paymentsVersion}
+            onPaymentsChanged={handlePaymentsChanged}
+          />
+        )}
 
         {page === 'requests' && (
           <Requests

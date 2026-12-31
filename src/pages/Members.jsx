@@ -1,7 +1,13 @@
 import { useEffect, useState } from 'react'
 import { supabase } from '../supabase'
 
-function Members({ members, loadMembers, membersLoading }) {
+function Members({
+  members,
+  loadMembers,
+  membersLoading,
+  paymentsVersion = 0,
+  onPaymentsChanged,
+}) {
   const [showMemberForm, setShowMemberForm] = useState(false)
   const [memberSaving, setMemberSaving] = useState(false)
 
@@ -29,7 +35,9 @@ const [memoEditSaving, setMemoEditSaving] = useState(false)
 
 const [showPaymentForm, setShowPaymentForm] = useState(false)
 const [paymentSaving, setPaymentSaving] = useState(false)
+const [deletingPaymentId, setDeletingPaymentId] = useState(null)
 const [selectedChannel, setSelectedChannel] = useState('all')
+const [memberSort, setMemberSort] = useState('date_desc')
 const [editingRegistration, setEditingRegistration] = useState(null)
 const [editingMember, setEditingMember] = useState(false)
 const [editingPayment, setEditingPayment] = useState(null)
@@ -77,6 +85,14 @@ const [paymentForm, setPaymentForm] = useState({
   useEffect(() => {
     loadTicketTypes()
   }, [])
+
+  // 결제 탭 등 다른 화면에서 결제가 삭제되면(paymentsVersion 변경)
+  // 열려 있는 회원의 결제이력도 조용히 다시 불러옵니다.
+  useEffect(() => {
+    if (!selectedMember) return
+
+    loadMemberPayments(selectedMember.id, { silent: true })
+  }, [paymentsVersion])
 
   useEffect(() => {
   const openMemberId = localStorage.getItem('openMemberId')
@@ -402,8 +418,10 @@ async function handleDeleteLessonMemo(lesson) {
   setEditingLessonMemo('')
   setMemoEditSaving(false)
 }
-async function loadMemberPayments(memberId) {
-  setMemberPaymentsLoading(true)
+async function loadMemberPayments(memberId, { silent = false } = {}) {
+  if (!silent) {
+    setMemberPaymentsLoading(true)
+  }
 
   const { data, error } = await supabase
     .from('payments')
@@ -559,6 +577,76 @@ if (editingPayment) {
   await loadMemberPayments(selectedMember.id)
 
   setPaymentSaving(false)
+}
+
+function openPaymentEdit(payment) {
+  setEditingPayment(payment)
+
+  setPaymentForm({
+    registration_id: payment.registration_id
+      ? String(payment.registration_id)
+      : '',
+    payment_date: payment.payment_date || '',
+    amount: payment.amount || '',
+    payment_method: payment.payment_method || '계좌이체',
+    payment_status: payment.payment_status || 'paid',
+    memo: payment.memo || '',
+  })
+
+  setShowPaymentForm(true)
+}
+
+async function handlePaymentDelete(payment) {
+  if (deletingPaymentId !== null) return
+  if (!selectedMember) return
+
+  const amountText = `${Number(payment.amount || 0).toLocaleString()}원`
+
+  const ok = window.confirm(
+    `${selectedMember.name}님의 ${payment.payment_date || '-'} ${amountText} 결제 내역을 삭제할까요?\n\n※ 이 작업은 되돌릴 수 없으며, 연결된 수강권은 그대로 유지됩니다.\n※ 연결된 수강권이 있다면 별도로 수정/삭제해 주세요.`
+  )
+
+  if (!ok) return
+
+  setDeletingPaymentId(payment.id)
+
+  const { data, error } = await supabase
+    .from('payments')
+    .delete()
+    .eq('id', payment.id)
+    .select('id')
+
+  if (error) {
+    console.error(error)
+    alert('결제 삭제 실패: ' + error.message)
+    setDeletingPaymentId(null)
+    return
+  }
+
+  if (!data || data.length === 0) {
+    alert(
+      '삭제된 결제 내역이 없습니다.\nSupabase 삭제 권한(RLS)을 확인해주세요.'
+    )
+    setDeletingPaymentId(null)
+    return
+  }
+
+  // 이 회원의 결제이력에서 즉시 제거 → 결제 합계도 바로 다시 계산됩니다.
+  setMemberPayments((prev) =>
+    prev.filter((item) => Number(item.id) !== Number(payment.id))
+  )
+
+  if (editingPayment && Number(editingPayment.id) === Number(payment.id)) {
+    setEditingPayment(null)
+    setShowPaymentForm(false)
+  }
+
+  setDeletingPaymentId(null)
+
+  // 결제 탭(목록 · 합계)에도 삭제 사실을 알려 즉시 갱신합니다.
+  if (onPaymentsChanged) {
+    onPaymentsChanged()
+  }
 }
 
   function handleMemberChange(e) {
@@ -1002,7 +1090,8 @@ const channelSummary = members.reduce((acc, member) => {
 
 const channelEntries = Object.entries(channelSummary)
   .sort((a, b) => b[1] - a[1])
-  const filteredMembers =
+
+const channelFilteredMembers =
   selectedChannel === 'all'
     ? members
     : members.filter(
@@ -1010,6 +1099,38 @@ const channelEntries = Object.entries(channelSummary)
           (member.acquisition_channel || '미입력') ===
           selectedChannel
       )
+
+// 회원 목록 정렬
+//   - 가나다 순: 이름 기준
+//   - 등록일 순(최신/오래된): members.start_date 기준
+//     날짜(start_date)가 비어 있는 회원은 어느 방향에서도 항상 맨 아래
+const filteredMembers = channelFilteredMembers
+  .slice()
+  .sort((a, b) => {
+    if (memberSort === 'name_asc') {
+      return String(a.name || '').localeCompare(
+        String(b.name || ''),
+        'ko'
+      )
+    }
+
+    const aDate = a.start_date ? String(a.start_date) : ''
+    const bDate = b.start_date ? String(b.start_date) : ''
+
+    if (!aDate && !bDate) {
+      return String(a.name || '').localeCompare(
+        String(b.name || ''),
+        'ko'
+      )
+    }
+
+    if (!aDate) return 1
+    if (!bDate) return -1
+
+    return memberSort === 'date_asc'
+      ? aDate.localeCompare(bDate)
+      : bDate.localeCompare(aDate)
+  })
 
 // 진도 · 특이사항 통합 타임라인
 //   - 강습(lessons)에 적은 특이사항 + 회원 진도 기록(member_progress_notes)을
@@ -1044,6 +1165,14 @@ const progressTimeline = selectedMember
       )
     })
   : []
+
+// 회원의 결제완료 금액 합계 (결제이력이 바뀌면 바로 다시 계산)
+const memberPaidTotal = memberPayments
+  .filter((payment) => payment.payment_status === 'paid')
+  .reduce(
+    (sum, payment) => sum + Number(payment.amount || 0),
+    0
+  )
 
 // =========================
 // 회원 상세 화면
@@ -2119,6 +2248,14 @@ if (selectedMember) {
     </div>
   )}
 
+  {!memberPaymentsLoading && memberPayments.length > 0 && (
+    <div className="member-payment-summary">
+      <span>결제완료 합계</span>
+      <strong>{formatPrice(memberPaidTotal)}</strong>
+      <small>총 {memberPayments.length}건</small>
+    </div>
+  )}
+
   {memberPaymentsLoading ? (
     <div className="empty">
       결제 이력을 불러오는 중...
@@ -2128,85 +2265,156 @@ if (selectedMember) {
       아직 결제 이력이 없습니다.
     </div>
   ) : (
-    <div className="member-table-wrap">
-      <table className="member-table">
-        <thead>
-          <tr>
-            <th>결제일</th>
-            <th>수강권</th>
-            <th>금액</th>
-            <th>결제수단</th>
-            <th>상태</th>
-            <th>메모</th>
-            <th>관리</th>
-          </tr>
-        </thead>
+    <>
+      <div className="member-table-wrap payment-table-wrap">
+        <table className="member-table">
+          <thead>
+            <tr>
+              <th>결제일</th>
+              <th>수강권</th>
+              <th>금액</th>
+              <th>결제수단</th>
+              <th>상태</th>
+              <th>메모</th>
+              <th>관리</th>
+            </tr>
+          </thead>
 
-        <tbody>
-          {memberPayments.map((payment) => (
-            <tr key={payment.id}>
-              <td>
-                {payment.payment_date || '-'}
-              </td>
+          <tbody>
+            {memberPayments.map((payment) => (
+              <tr key={payment.id}>
+                <td>
+                  {payment.payment_date || '-'}
+                </td>
 
-              <td>
-                {payment.registrations?.ticket_name ||
-                  '-'}
-              </td>
+                <td>
+                  {payment.registrations?.ticket_name ||
+                    '-'}
+                </td>
 
-              <td>
-                <strong>
-                  {formatPrice(payment.amount)}
-                </strong>
-              </td>
+                <td>
+                  <strong>
+                    {formatPrice(payment.amount)}
+                  </strong>
+                </td>
 
-              <td>
-                {payment.payment_method || '-'}
-              </td>
+                <td>
+                  {payment.payment_method || '-'}
+                </td>
 
-              <td>
+                <td>
+                  {payment.payment_status === 'paid'
+                    ? '결제완료'
+                    : payment.payment_status === 'refunded'
+                      ? '환불'
+                      : '미결제'}
+                </td>
+
+                <td>
+                  {payment.memo || '-'}
+                </td>
+
+                <td>
+                  <div className="payment-action-buttons">
+                    <button
+                      type="button"
+                      className="lesson-action"
+                      onClick={() => openPaymentEdit(payment)}
+                    >
+                      수정
+                    </button>
+
+                    <button
+                      type="button"
+                      className="payment-delete-button"
+                      disabled={deletingPaymentId !== null}
+                      onClick={() =>
+                        handlePaymentDelete(payment)
+                      }
+                    >
+                      {deletingPaymentId === payment.id
+                        ? '삭제 중...'
+                        : '삭제'}
+                    </button>
+                  </div>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+
+      {/* 모바일: 회원 결제이력 카드 */}
+      <div className="payment-mobile-list member-payment-mobile-list">
+        {memberPayments.map((payment) => (
+          <div key={payment.id} className="payment-mobile-card">
+            <div className="payment-mobile-card-top">
+              <strong>
+                {payment.registrations?.ticket_name || '-'}
+              </strong>
+
+              <span
+                className={`payment-mobile-status ${
+                  payment.payment_status === 'paid'
+                    ? 'status-active'
+                    : 'status-inactive'
+                }`}
+              >
                 {payment.payment_status === 'paid'
                   ? '결제완료'
                   : payment.payment_status === 'refunded'
                     ? '환불'
                     : '미결제'}
-              </td>
+              </span>
+            </div>
 
-              <td>
-                {payment.memo || '-'}
-              </td>
+            <div className="payment-mobile-amount">
+              {formatPrice(payment.amount)}
+            </div>
 
-              <td>
-  <button
-    type="button"
-    className="lesson-action"
-    onClick={() => {
-      setEditingPayment(payment)
+            <div className="payment-mobile-grid">
+              <div>
+                <span>결제일</span>
+                <strong>{payment.payment_date || '-'}</strong>
+              </div>
 
-      setPaymentForm({
-        registration_id: payment.registration_id
-          ? String(payment.registration_id)
-          : '',
-        payment_date: payment.payment_date || '',
-        amount: payment.amount || '',
-        payment_method:
-          payment.payment_method || '계좌이체',
-        payment_status:
-          payment.payment_status || 'paid',
-        memo: payment.memo || '',
-      })
+              <div>
+                <span>결제수단</span>
+                <strong>{payment.payment_method || '-'}</strong>
+              </div>
+            </div>
 
-      setShowPaymentForm(true)
-    }}
-  >
-    수정
-  </button>
-</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
+            {payment.memo && (
+              <div className="payment-mobile-memo">
+                <span>메모</span>
+                <p>{payment.memo}</p>
+              </div>
+            )}
+
+            <div className="payment-mobile-actions">
+              <button
+                type="button"
+                className="secondary-button"
+                onClick={() => openPaymentEdit(payment)}
+              >
+                수정
+              </button>
+
+              <button
+                type="button"
+                className="payment-delete-button"
+                disabled={deletingPaymentId !== null}
+                onClick={() => handlePaymentDelete(payment)}
+              >
+                {deletingPaymentId === payment.id
+                  ? '삭제 중...'
+                  : '삭제'}
+              </button>
+            </div>
+          </div>
+        ))}
+      </div>
+    </>
   )}
 </section>
       </>
@@ -2422,6 +2630,51 @@ if (selectedMember) {
 </h2>
           <span>{members.length}명</span>
         </div>
+
+        {!membersLoading && members.length > 0 && (
+          <div className="member-sort-bar">
+            <span className="member-sort-label">정렬</span>
+
+            <div
+              className="member-sort-buttons"
+              role="group"
+              aria-label="회원 목록 정렬"
+            >
+              <button
+                type="button"
+                className={`member-sort-button ${
+                  memberSort === 'date_desc' ? 'active' : ''
+                }`}
+                aria-pressed={memberSort === 'date_desc'}
+                onClick={() => setMemberSort('date_desc')}
+              >
+                등록일 최신순
+              </button>
+
+              <button
+                type="button"
+                className={`member-sort-button ${
+                  memberSort === 'date_asc' ? 'active' : ''
+                }`}
+                aria-pressed={memberSort === 'date_asc'}
+                onClick={() => setMemberSort('date_asc')}
+              >
+                등록일 오래된순
+              </button>
+
+              <button
+                type="button"
+                className={`member-sort-button ${
+                  memberSort === 'name_asc' ? 'active' : ''
+                }`}
+                aria-pressed={memberSort === 'name_asc'}
+                onClick={() => setMemberSort('name_asc')}
+              >
+                가나다 순
+              </button>
+            </div>
+          </div>
+        )}
 
         {membersLoading ? (
           <div className="empty">

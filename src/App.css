@@ -6584,3 +6584,266 @@ button.quick-link-card {
   font-size: 11px;
   font-weight: 600;
 }
+
+/* =========================================================
+   결제 내역 삭제 · 모바일 결제 카드 · 회원 결제이력 합계 · 회원 정렬
+========================================================= */
+
+/* 결제 삭제 버튼 (빨간/위험 톤 — 수강권 삭제 버튼과 동일한 톤) */
+.payment-delete-button {
+  flex-shrink: 0;
+
+  padding: 6px 10px;
+
+  border: 1px solid #f3caca;
+  border-radius: 8px;
+
+  background: #fff4f4;
+  color: #c44747;
+
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+
+  cursor: pointer;
+}
+
+.payment-delete-button:hover {
+  background: #ffe5e5;
+}
+
+.payment-delete-button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.payment-action-buttons {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* 회원 상세 — 결제완료 합계 */
+.member-payment-summary {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 8px 10px;
+
+  margin: 14px 0 0;
+  padding: 12px 14px;
+
+  border: 1px solid #e7ebf0;
+  border-radius: 10px;
+  background: #f7f9fc;
+}
+
+.member-payment-summary span {
+  color: #737982;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.member-payment-summary strong {
+  color: #30343a;
+  font-size: 18px;
+  font-weight: 700;
+}
+
+.member-payment-summary small {
+  margin-left: auto;
+  color: #8a9098;
+  font-size: 12px;
+}
+
+/* 모바일 결제 카드 목록 — PC 에서는 숨김 */
+.payment-mobile-list {
+  display: none;
+}
+
+/* 회원 목록 정렬 버튼 */
+.member-sort-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+
+  margin-top: 14px;
+}
+
+.member-sort-label {
+  color: #858b94;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.member-sort-buttons {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.member-sort-button {
+  height: 36px;
+  padding: 0 12px;
+
+  border: 1px solid #dfe2e6;
+  border-radius: 8px;
+
+  background: #fff;
+  color: #555b63;
+
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+
+  cursor: pointer;
+}
+
+.member-sort-button:hover {
+  background: #f2f4f6;
+}
+
+.member-sort-button.active {
+  border-color: #b8cdf5;
+  background: #eef4ff;
+  color: #315fbe;
+}
+
+@media (max-width: 768px) {
+  .payment-table-wrap {
+    display: none;
+  }
+
+  .payment-mobile-list {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+
+    margin-top: 16px;
+  }
+
+  .payment-mobile-card {
+    padding: 14px;
+
+    border: 1px solid #e8ebef;
+    border-radius: 12px;
+    background: #fff;
+  }
+
+  .payment-mobile-card-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+
+    margin-bottom: 8px;
+  }
+
+  .payment-mobile-card-top > strong {
+    min-width: 0;
+
+    color: #30343a;
+    font-size: 16px;
+    font-weight: 700;
+
+    overflow-wrap: anywhere;
+  }
+
+  .payment-mobile-status {
+    flex-shrink: 0;
+    white-space: nowrap;
+  }
+
+  .payment-mobile-amount {
+    margin-bottom: 12px;
+
+    color: #23272e;
+    font-size: 20px;
+    font-weight: 700;
+  }
+
+  .payment-mobile-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px 12px;
+  }
+
+  .payment-mobile-grid > div {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+  }
+
+  .payment-mobile-grid span,
+  .payment-mobile-memo span {
+    color: #8a9098;
+    font-size: 11px;
+    font-weight: 600;
+  }
+
+  .payment-mobile-grid strong {
+    color: #454a51;
+    font-size: 13px;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+  }
+
+  .payment-mobile-memo {
+    margin-top: 10px;
+    padding-top: 10px;
+    border-top: 1px solid #eef0f3;
+  }
+
+  .payment-mobile-memo p {
+    margin: 4px 0 0;
+    color: #50555c;
+    font-size: 13px;
+    line-height: 1.5;
+  }
+
+  .payment-mobile-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 6px;
+
+    margin-top: 12px;
+  }
+
+  .payment-mobile-actions .secondary-button {
+    padding: 6px 12px;
+    font-size: 12px;
+  }
+
+  .member-payment-summary {
+    margin-top: 12px;
+    padding: 11px 12px;
+  }
+
+  .member-payment-summary strong {
+    font-size: 17px;
+  }
+
+  .member-sort-bar {
+    margin-top: 12px;
+  }
+
+  .member-sort-label {
+    flex: 0 0 100%;
+  }
+
+  .member-sort-buttons {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    width: 100%;
+    gap: 6px;
+  }
+
+  .member-sort-button {
+    height: 38px;
+    padding: 0 6px;
+    font-size: 12px;
+  }
+}
