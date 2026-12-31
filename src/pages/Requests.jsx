@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { supabase } from '../supabase'
+import Referrals from './Referrals'
 
 const POOL_LOCATIONS = ['시흥', '용인', '일산', '잠실', '성남', '가평', '부천']
 
@@ -99,6 +100,9 @@ function Requests({ refreshPendingCount, setPage }) {
 
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState('')
+
+  // 상단 섹션: 'lesson' = 일반 강습·코칭반 신청 / 'referral' = 추천인 혜택 신청
+  const [section, setSection] = useState('lesson')
 
   const [filter, setFilter] = useState('pending')
   const [savingId, setSavingId] = useState(null)
@@ -372,11 +376,38 @@ function Requests({ refreshPendingCount, setPage }) {
         <div>
           <h1>📝 신청 관리</h1>
           <p>
-            수강생이 보낸 일반 강습·코칭반 신청을 확인하고 승인·반려합니다.
+            수강생이 보낸 일반 강습·코칭반 신청과 추천인 혜택 신청을 확인하고
+            처리합니다.
           </p>
         </div>
       </div>
 
+      <div className="req-section-tabs" role="tablist" aria-label="신청 관리 구분">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={section === 'lesson'}
+          className={`req-section-tab ${section === 'lesson' ? 'active' : ''}`}
+          onClick={() => setSection('lesson')}
+        >
+          📝 강습 · 코칭반 신청
+        </button>
+
+        <button
+          type="button"
+          role="tab"
+          aria-selected={section === 'referral'}
+          className={`req-section-tab ${section === 'referral' ? 'active' : ''}`}
+          onClick={() => setSection('referral')}
+        >
+          🎁 추천인 혜택
+        </button>
+      </div>
+
+      {section === 'referral' ? (
+        <Referrals />
+      ) : (
+        <>
       <div className="req-tabs">
         {FILTERS.map((item) => (
           <button
@@ -799,6 +830,8 @@ function Requests({ refreshPendingCount, setPage }) {
             )
           })}
         </section>
+      )}
+        </>
       )}
     </>
   )

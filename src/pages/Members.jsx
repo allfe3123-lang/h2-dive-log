@@ -11,6 +11,22 @@ const [memberLessonsLoading, setMemberLessonsLoading] = useState(false)
 const [memberPayments, setMemberPayments] = useState([])
 const [memberPaymentsLoading, setMemberPaymentsLoading] = useState(false)
 
+// 진도 · 특이사항 통합 섹션 상태
+const [progressNotes, setProgressNotes] = useState([])
+const [progressNotesLoading, setProgressNotesLoading] = useState(false)
+const [progressNotesAvailable, setProgressNotesAvailable] = useState(true)
+const [memberMemoDraft, setMemberMemoDraft] = useState('')
+const [baseMemoSaving, setBaseMemoSaving] = useState(false)
+const [baseMemoSaved, setBaseMemoSaved] = useState(false)
+const [newNoteDate, setNewNoteDate] = useState('')
+const [newNoteContent, setNewNoteContent] = useState('')
+const [noteSaving, setNoteSaving] = useState(false)
+const [editingNoteId, setEditingNoteId] = useState(null)
+const [editingNoteContent, setEditingNoteContent] = useState('')
+const [editingLessonMemoId, setEditingLessonMemoId] = useState(null)
+const [editingLessonMemo, setEditingLessonMemo] = useState('')
+const [memoEditSaving, setMemoEditSaving] = useState(false)
+
 const [showPaymentForm, setShowPaymentForm] = useState(false)
 const [paymentSaving, setPaymentSaving] = useState(false)
 const [selectedChannel, setSelectedChannel] = useState('all')
@@ -129,6 +145,7 @@ async function loadMemberLessons(memberId) {
       location,
       status,
       memo,
+      group_id,
       registrations!lessons_registration_id_fkey (
         ticket_name
       )
@@ -146,6 +163,244 @@ async function loadMemberLessons(memberId) {
 
   setMemberLessons(data || [])
   setMemberLessonsLoading(false)
+}
+
+// =========================
+// 진도 · 특이사항 (수업 메모 + 직접 기록 통합)
+// =========================
+
+function isMissingProgressTableError(error) {
+  if (!error) return false
+  const message = error.message || ''
+  return (
+    error.code === '42P01' ||
+    error.code === 'PGRST205' ||
+    /member_progress_notes/i.test(message) ||
+    /does not exist/i.test(message)
+  )
+}
+
+async function loadProgressNotes(memberId) {
+  setProgressNotesLoading(true)
+
+  const { data, error } = await supabase
+    .from('member_progress_notes')
+    .select('*')
+    .eq('member_id', memberId)
+    .order('note_date', { ascending: false })
+    .order('created_at', { ascending: false })
+
+  if (error) {
+    console.error(error)
+
+    if (isMissingProgressTableError(error)) {
+      setProgressNotesAvailable(false)
+      setProgressNotes([])
+    } else {
+      alert(`진도 기록을 불러오지 못했습니다: ${error.message}`)
+    }
+  } else {
+    setProgressNotesAvailable(true)
+    setProgressNotes(data || [])
+  }
+
+  setProgressNotesLoading(false)
+}
+
+async function handleBaseMemoSave() {
+  if (!selectedMember) return
+
+  setBaseMemoSaving(true)
+  setBaseMemoSaved(false)
+
+  const value = memberMemoDraft && memberMemoDraft.trim()
+    ? memberMemoDraft.trim()
+    : null
+
+  const { error } = await supabase
+    .from('members')
+    .update({ memo: value })
+    .eq('id', selectedMember.id)
+
+  if (error) {
+    console.error(error)
+    alert(`기본 메모 저장 실패: ${error.message}`)
+    setBaseMemoSaving(false)
+    return
+  }
+
+  setSelectedMember({ ...selectedMember, memo: value })
+  setMemberMemoDraft(value || '')
+  setBaseMemoSaved(true)
+
+  await loadMembers()
+
+  setBaseMemoSaving(false)
+}
+
+async function handleAddProgressNote() {
+  if (!selectedMember) return
+
+  const content = newNoteContent.trim()
+
+  if (!newNoteDate) {
+    alert('기록 날짜를 선택해주세요.')
+    return
+  }
+
+  if (!content) {
+    alert('진도 · 특이사항 내용을 입력해주세요.')
+    return
+  }
+
+  setNoteSaving(true)
+
+  const { error } = await supabase
+    .from('member_progress_notes')
+    .insert([
+      {
+        member_id: selectedMember.id,
+        note_date: newNoteDate,
+        content,
+      },
+    ])
+
+  if (error) {
+    console.error(error)
+
+    if (isMissingProgressTableError(error)) {
+      setProgressNotesAvailable(false)
+    } else {
+      alert(`진도 기록 저장 실패: ${error.message}`)
+    }
+
+    setNoteSaving(false)
+    return
+  }
+
+  setNewNoteContent('')
+  await loadProgressNotes(selectedMember.id)
+  setNoteSaving(false)
+}
+
+async function handleSaveNoteEdit(note) {
+  if (!selectedMember) return
+
+  const content = editingNoteContent.trim()
+
+  if (!content) {
+    alert('내용을 입력해주세요.')
+    return
+  }
+
+  setMemoEditSaving(true)
+
+  const { error } = await supabase
+    .from('member_progress_notes')
+    .update({ content, updated_at: new Date().toISOString() })
+    .eq('id', note.id)
+
+  if (error) {
+    console.error(error)
+    alert(`진도 기록 수정 실패: ${error.message}`)
+    setMemoEditSaving(false)
+    return
+  }
+
+  setEditingNoteId(null)
+  setEditingNoteContent('')
+  await loadProgressNotes(selectedMember.id)
+  setMemoEditSaving(false)
+}
+
+async function handleDeleteNote(note) {
+  if (!selectedMember) return
+
+  const ok = window.confirm(
+    `이 진도 기록을 삭제할까요?\n\n${note.content}`
+  )
+
+  if (!ok) return
+
+  const { error } = await supabase
+    .from('member_progress_notes')
+    .delete()
+    .eq('id', note.id)
+
+  if (error) {
+    console.error(error)
+    alert(`진도 기록 삭제 실패: ${error.message}`)
+    return
+  }
+
+  await loadProgressNotes(selectedMember.id)
+}
+
+function startLessonMemoEdit(lesson) {
+  setEditingNoteId(null)
+  setEditingNoteContent('')
+  setEditingLessonMemoId(lesson.id)
+  setEditingLessonMemo(lesson.memo || '')
+}
+
+async function handleSaveLessonMemoEdit(lesson) {
+  const value = editingLessonMemo.trim() ? editingLessonMemo.trim() : null
+
+  setMemoEditSaving(true)
+
+  const { error } = await supabase
+    .from('lessons')
+    .update({ memo: value })
+    .eq('id', lesson.id)
+
+  if (error) {
+    console.error(error)
+    alert(`수업 특이사항 수정 실패: ${error.message}`)
+    setMemoEditSaving(false)
+    return
+  }
+
+  setMemberLessons((prev) =>
+    prev.map((item) =>
+      String(item.id) === String(lesson.id) ? { ...item, memo: value } : item
+    )
+  )
+
+  setEditingLessonMemoId(null)
+  setEditingLessonMemo('')
+  setMemoEditSaving(false)
+}
+
+async function handleDeleteLessonMemo(lesson) {
+  const ok = window.confirm(
+    `${lesson.lesson_date} 수업에 적은 진도 · 특이사항을 지울까요?\n\n${lesson.memo || ''}`
+  )
+
+  if (!ok) return
+
+  setMemoEditSaving(true)
+
+  const { error } = await supabase
+    .from('lessons')
+    .update({ memo: null })
+    .eq('id', lesson.id)
+
+  if (error) {
+    console.error(error)
+    alert(`수업 특이사항 삭제 실패: ${error.message}`)
+    setMemoEditSaving(false)
+    return
+  }
+
+  setMemberLessons((prev) =>
+    prev.map((item) =>
+      String(item.id) === String(lesson.id) ? { ...item, memo: null } : item
+    )
+  )
+
+  setEditingLessonMemoId(null)
+  setEditingLessonMemo('')
+  setMemoEditSaving(false)
 }
 async function loadMemberPayments(memberId) {
   setMemberPaymentsLoading(true)
@@ -189,10 +444,20 @@ function lessonStatusText(status) {
   setShowRegistrationForm(false)
   setShowPaymentForm(false)
 
+  setMemberMemoDraft(member.memo || '')
+  setBaseMemoSaved(false)
+  setNewNoteDate(getTodayString())
+  setNewNoteContent('')
+  setEditingNoteId(null)
+  setEditingNoteContent('')
+  setEditingLessonMemoId(null)
+  setEditingLessonMemo('')
+
   await Promise.all([
     loadRegistrations(member.id),
     loadMemberLessons(member.id),
     loadMemberPayments(member.id),
+    loadProgressNotes(member.id),
   ])
 }
 
@@ -746,6 +1011,40 @@ const channelEntries = Object.entries(channelSummary)
           selectedChannel
       )
 
+// 진도 · 특이사항 통합 타임라인
+//   - 강습(lessons)에 적은 특이사항 + 회원 진도 기록(member_progress_notes)을
+//     날짜 최신순으로 한 목록에 합칩니다. (기본 메모는 맨 위 박스에서 편집)
+const progressTimeline = selectedMember
+  ? [
+      ...memberLessons
+        .filter((lesson) => lesson.memo && lesson.memo.trim())
+        .map((lesson) => ({
+          type: 'lesson',
+          key: `lesson-${lesson.id}`,
+          date: lesson.lesson_date || '',
+          time: lesson.start_time || '',
+          createdAt: '',
+          lesson,
+          content: lesson.memo,
+        })),
+      ...progressNotes.map((note) => ({
+        type: 'note',
+        key: `note-${note.id}`,
+        date: note.note_date || '',
+        time: '',
+        createdAt: note.created_at || '',
+        note,
+        content: note.content || '',
+      })),
+    ].sort((a, b) => {
+      if (a.date !== b.date) return b.date.localeCompare(a.date)
+      return (
+        String(b.time).localeCompare(String(a.time)) ||
+        String(b.createdAt).localeCompare(String(a.createdAt))
+      )
+    })
+  : []
+
 // =========================
 // 회원 상세 화면
 // =========================
@@ -844,6 +1143,8 @@ if (selectedMember) {
         }
 
         setSelectedMember(updatedMember)
+        setMemberMemoDraft(updatedMember.memo || '')
+        setBaseMemoSaved(false)
         setEditingMember(false)
 
         await loadMembers()
@@ -938,12 +1239,16 @@ if (selectedMember) {
       </div>
 
       <div className="form-field form-field-full">
-        <label>메모</label>
+        <label>진도 요약 · 기본 메모</label>
         <textarea
           name="memo"
           value={memberForm.memo}
           onChange={handleMemberChange}
+          placeholder="물 공포증, 이퀄라이징 속도 등 꾸준히 기억할 내용"
         />
+        <small className="form-help">
+          회원 상세의 <strong>진도 · 특이사항</strong> 섹션에서도 같은 내용을 보고 편집할 수 있어요.
+        </small>
       </div>
 
       <div className="form-actions">
@@ -1027,14 +1332,301 @@ if (selectedMember) {
               </strong>
             </div>
           </div>
+        </section>
 
-          <div className="detail-memo">
-            <span>메모</span>
+        {/* =====================
+            진도 · 특이사항 통합
+        ====================== */}
+        <section className="panel progress-panel">
+          <div className="panel-title detail-section-title">
+            <div>
+              <h2>📝 진도 · 특이사항</h2>
+              <p>
+                회원 기본 메모와 모든 강습의 진도·특이사항을 한 타임라인으로 모아 보고 바로 편집합니다.
+              </p>
+            </div>
+          </div>
 
-            <p>
-              {selectedMember.memo ||
-                '등록된 메모가 없습니다.'}
-            </p>
+          <div className="progress-base-box">
+            <div className="progress-base-head">
+              <h3>진도 요약 · 기본 메모</h3>
+              <span>
+                강습 날짜와 상관없이 기억해 둘 내용 (회원 정보의 ‘진도 요약 · 기본 메모’와 같은 항목이에요)
+              </span>
+            </div>
+
+            <textarea
+              value={memberMemoDraft}
+              onChange={(e) => {
+                setMemberMemoDraft(e.target.value)
+                setBaseMemoSaved(false)
+              }}
+              placeholder="예: 물 공포증 조금 있음 / 이퀄라이징이 느려서 천천히 / 왼쪽 귀 압력 통증 호소"
+              aria-label="진도 요약 · 기본 메모"
+            />
+
+            <div className="progress-base-actions">
+              {baseMemoSaved && (
+                <span className="progress-saved-hint">✓ 저장됐어요</span>
+              )}
+
+              {(selectedMember.memo || '') !== (memberMemoDraft || '') && (
+                <button
+                  type="button"
+                  className="secondary-button"
+                  onClick={() => {
+                    setMemberMemoDraft(selectedMember.memo || '')
+                    setBaseMemoSaved(false)
+                  }}
+                  disabled={baseMemoSaving}
+                >
+                  되돌리기
+                </button>
+              )}
+
+              <button
+                type="button"
+                className="primary-button"
+                onClick={handleBaseMemoSave}
+                disabled={
+                  baseMemoSaving ||
+                  (selectedMember.memo || '') === (memberMemoDraft || '')
+                }
+              >
+                {baseMemoSaving ? '저장 중...' : '기본 메모 저장'}
+              </button>
+            </div>
+          </div>
+
+          {progressNotesAvailable ? (
+            <div className="progress-add-box">
+              <div className="progress-add-grid">
+                <div>
+                  <label htmlFor="progress-note-date">날짜</label>
+                  <input
+                    id="progress-note-date"
+                    type="date"
+                    value={newNoteDate}
+                    onChange={(e) => setNewNoteDate(e.target.value)}
+                  />
+                </div>
+
+                <div>
+                  <label htmlFor="progress-note-content">
+                    새 진도 · 특이사항
+                  </label>
+                  <textarea
+                    id="progress-note-content"
+                    value={newNoteContent}
+                    onChange={(e) => setNewNoteContent(e.target.value)}
+                    placeholder="예: 오늘 이퀄라이징 성공 / 프렌젤 자세 교정 필요 / 다음 수업 때 컨디션 확인"
+                  />
+                </div>
+              </div>
+
+              <div className="progress-add-actions">
+                <button
+                  type="button"
+                  className="primary-button"
+                  onClick={handleAddProgressNote}
+                  disabled={noteSaving}
+                >
+                  {noteSaving ? '추가 중...' : '+ 진도 기록 추가'}
+                </button>
+              </div>
+            </div>
+          ) : (
+            <div className="progress-notice">
+              날짜를 골라 남기는 진도 기록을 쓰려면 Supabase SQL Editor에서{' '}
+              <code>supabase_v2_progress_patch.sql</code>을 한 번
+              실행해주세요. 지금도 기본 메모와 강습에 적은 특이사항은 아래
+              타임라인에서 함께 보고 편집할 수 있어요.
+            </div>
+          )}
+
+          <div className="progress-timeline">
+            {memberLessonsLoading || progressNotesLoading ? (
+              <div className="progress-empty">
+                진도 · 특이사항을 불러오는 중...
+              </div>
+            ) : progressTimeline.length === 0 ? (
+              <div className="progress-empty">
+                아직 기록된 진도 · 특이사항이 없습니다. 위에서 새 기록을
+                추가하거나, 강습 수정에서 특이사항을 적어주세요.
+              </div>
+            ) : (
+              progressTimeline.map((item) => {
+                if (item.type === 'lesson') {
+                  const lesson = item.lesson
+                  const isEditing =
+                    String(editingLessonMemoId) === String(lesson.id)
+
+                  return (
+                    <div key={item.key} className="progress-item">
+                      <div className="progress-item-date">
+                        <strong>{lesson.lesson_date || '-'}</strong>
+                        <span>{formatLessonTime(lesson.start_time)}</span>
+                      </div>
+
+                      <div className="progress-item-body">
+                        <div className="progress-item-meta">
+                          <span className="progress-kind lesson">
+                            수업 기록
+                          </span>
+                          <span>{lesson.lesson_type || '강습'}</span>
+                          <span>{lesson.location || '장소 미정'}</span>
+                          <span>{lessonStatusText(lesson.status)}</span>
+                        </div>
+
+                        {isEditing ? (
+                          <>
+                            <textarea
+                              value={editingLessonMemo}
+                              onChange={(e) =>
+                                setEditingLessonMemo(e.target.value)
+                              }
+                              aria-label="수업 진도 · 특이사항 수정"
+                            />
+
+                            <div className="progress-edit-actions">
+                              <button
+                                type="button"
+                                className="lesson-action"
+                                onClick={() => {
+                                  setEditingLessonMemoId(null)
+                                  setEditingLessonMemo('')
+                                }}
+                                disabled={memoEditSaving}
+                              >
+                                취소
+                              </button>
+
+                              <button
+                                type="button"
+                                className="primary-button progress-save-button"
+                                onClick={() =>
+                                  handleSaveLessonMemoEdit(lesson)
+                                }
+                                disabled={memoEditSaving}
+                              >
+                                {memoEditSaving ? '저장 중...' : '저장'}
+                              </button>
+                            </div>
+                          </>
+                        ) : (
+                          <p className="progress-item-content">
+                            {item.content}
+                          </p>
+                        )}
+                      </div>
+
+                      {!isEditing && (
+                        <div className="progress-item-actions">
+                          <button
+                            type="button"
+                            className="lesson-action"
+                            onClick={() => startLessonMemoEdit(lesson)}
+                          >
+                            수정
+                          </button>
+
+                          <button
+                            type="button"
+                            className="lesson-action progress-delete"
+                            onClick={() => handleDeleteLessonMemo(lesson)}
+                          >
+                            삭제
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  )
+                }
+
+                const note = item.note
+                const isEditing = String(editingNoteId) === String(note.id)
+
+                return (
+                  <div key={item.key} className="progress-item is-note">
+                    <div className="progress-item-date">
+                      <strong>{note.note_date || '-'}</strong>
+                      <span>직접 기록</span>
+                    </div>
+
+                    <div className="progress-item-body">
+                      <div className="progress-item-meta">
+                        <span className="progress-kind note">
+                          진도 기록
+                        </span>
+                      </div>
+
+                      {isEditing ? (
+                        <>
+                          <textarea
+                            value={editingNoteContent}
+                            onChange={(e) =>
+                              setEditingNoteContent(e.target.value)
+                            }
+                            aria-label="진도 기록 수정"
+                          />
+
+                          <div className="progress-edit-actions">
+                            <button
+                              type="button"
+                              className="lesson-action"
+                              onClick={() => {
+                                setEditingNoteId(null)
+                                setEditingNoteContent('')
+                              }}
+                              disabled={memoEditSaving}
+                            >
+                              취소
+                            </button>
+
+                            <button
+                              type="button"
+                              className="primary-button progress-save-button"
+                              onClick={() => handleSaveNoteEdit(note)}
+                              disabled={memoEditSaving}
+                            >
+                              {memoEditSaving ? '저장 중...' : '저장'}
+                            </button>
+                          </div>
+                        </>
+                      ) : (
+                        <p className="progress-item-content">
+                          {item.content}
+                        </p>
+                      )}
+                    </div>
+
+                    {!isEditing && (
+                      <div className="progress-item-actions">
+                        <button
+                          type="button"
+                          className="lesson-action"
+                          onClick={() => {
+                            setEditingLessonMemoId(null)
+                            setEditingNoteId(note.id)
+                            setEditingNoteContent(note.content || '')
+                          }}
+                        >
+                          수정
+                        </button>
+
+                        <button
+                          type="button"
+                          className="lesson-action progress-delete"
+                          onClick={() => handleDeleteNote(note)}
+                        >
+                          삭제
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                )
+              })
+            )}
           </div>
         </section>
 
@@ -1289,9 +1881,14 @@ if (selectedMember) {
         </section>
 
         <section className="panel">
-  <div className="panel-title member-list-title">
-    <h2>🏊 수업 이력</h2>
-    <span>{memberLessons.length}건</span>
+  <div className="panel-title detail-section-title">
+    <div>
+      <h2>🏊 수업 이력</h2>
+      <p>
+        수업에 적은 진도·특이사항은 위 <strong>진도 · 특이사항</strong> 섹션에서 한꺼번에 보고 편집할 수 있어요.
+      </p>
+    </div>
+    <span className="lesson-history-count">{memberLessons.length}건</span>
   </div>
 
   {memberLessonsLoading ? (
@@ -1313,8 +1910,6 @@ if (selectedMember) {
 <th>장소</th>
 <th>수강권</th>
 <th>상태</th>
-<th>특이사항</th>
-            
           </tr>
         </thead>
 
@@ -1352,9 +1947,6 @@ if (selectedMember) {
                   {lessonStatusText(lesson.status)}
                 </span>
               </td>
-              <td>
-  {lesson.memo || '-'}
-</td>
             </tr>
           ))}
         </tbody>
@@ -1779,13 +2371,18 @@ if (selectedMember) {
             </div>
 
             <div className="form-field form-field-full">
-              <label>메모</label>
+              <label>진도 요약 · 기본 메모</label>
 
               <textarea
                 name="memo"
                 value={memberForm.memo}
                 onChange={handleMemberChange}
+                placeholder="물 공포증, 이퀄라이징 속도 등 꾸준히 기억할 내용"
               />
+
+              <small className="form-help">
+                등록 후 회원 상세의 <strong>진도 · 특이사항</strong> 섹션에서 강습 기록과 함께 보고 편집할 수 있어요.
+              </small>
             </div>
 
             <div className="form-actions">

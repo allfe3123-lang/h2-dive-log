@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { supabase } from '../supabase'
+import MonthCalendar from '../components/MonthCalendar'
 
 const POOL_LOCATIONS = ['시흥', '용인', '일산', '잠실', '성남', '가평', '부천']
 
@@ -43,6 +44,21 @@ function isCoachingLesson(lesson) {
   return !!lesson && (lesson.is_coaching === true || lesson.lesson_type === '코칭반')
 }
 
+// 강사 개인 훈련용 더미 회원(이름에 '트레이닝' 포함, 예: '트레이닝')인지 판별합니다.
+// 수강생 공개 달력에서는 서버(SQL)가 이 회원의 일정을 숨기고, 강사 달력에서는
+// 아래 표시(배지·색상)로 한눈에 구분되도록 합니다.
+function isTrainingLesson(lesson) {
+  if (!lesson) return false
+
+  const rows = lesson.group_members?.length ? lesson.group_members : [lesson]
+
+  return rows.some((row) =>
+    String(row?.members?.name || '')
+      .replace(/\s+/g, '')
+      .includes('트레이닝')
+  )
+}
+
 function getWeekdayText(dateString) {
   if (!dateString) return ''
   const date = new Date(`${dateString}T00:00:00`)
@@ -50,21 +66,31 @@ function getWeekdayText(dateString) {
   return COACHING_WEEKDAYS[date.getDay()]
 }
 
+// 달력 한 칸에 한눈에 보여줄 최대 수업 줄 수 (초과분은 +N건으로 표시)
+const MAX_CALENDAR_EVENTS = 4
+
+const BASE_LESSON_TYPES = ['개인레슨', '체험수업', '기타']
+
 function Schedule({ loadMembers }) {
   const [lessons, setLessons] = useState([])
   const [members, setMembers] = useState([])
-  const [registrations, setRegistrations] = useState([])
 
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [showForm, setShowForm] = useState(false)
   const [editingLesson, setEditingLesson] = useState(null)
+  // 수정 중인 원본 lessons 행들 (그룹이면 같은 group_id 행 전체)
+  const [editingRows, setEditingRows] = useState([])
 
   const [calendarDate, setCalendarDate] = useState(new Date())
   const [selectedDate, setSelectedDate] = useState(null)
   const [customLocation, setCustomLocation] = useState(false)
 
-  const [groupRegistrations, setGroupRegistrations] = useState({})
+  // 강습생 선택 + 추가 UI 상태
+  const [pickMemberId, setPickMemberId] = useState('')
+  const [memberSearch, setMemberSearch] = useState('')
+  // member_id -> 회원의 전체 수강권 목록
+  const [participantRegistrations, setParticipantRegistrations] = useState({})
 
   const [coachingRequests, setCoachingRequests] = useState([])
   const [allMembers, setAllMembers] = useState([])
@@ -82,16 +108,14 @@ function Schedule({ loadMembers }) {
   })
 
   const [form, setForm] = useState({
-  member_id: '',
-  registration_id: '',
-  group_members: [],
-  lesson_date: '',
-  start_time: '',
-  end_time: '',
-  lesson_type: '',
-  location: '',
-  memo: '',
-})
+    participants: [],
+    lesson_date: '',
+    start_time: '',
+    end_time: '',
+    lesson_type: '개인레슨',
+    location: '',
+    memo: '',
+  })
  
 
   useEffect(() => {
@@ -161,59 +185,71 @@ function Schedule({ loadMembers }) {
 
   // =========================
   // 회원 수강권 불러오기
+  //   - 잔여 횟수와 상관없이 그 회원의 수강권 전체를 불러옵니다.
+  //   - 수정 화면에서 이미 연결된(잔여 0회 포함) 수강권도 그대로 보여주기 위해서입니다.
   // =========================
 
-  async function loadMemberRegistrations(memberId) {
-    if (!memberId) {
-      setRegistrations([])
-      return
-    }
-
+  async function fetchMemberRegistrations(memberId) {
     const { data, error } = await supabase
       .from('registrations')
       .select('*')
       .eq('member_id', memberId)
-      .eq('active', true)
-      .gt('remaining_count', 0)
       .order('created_at', { ascending: false })
 
     if (error) {
       console.error(error)
-
-      alert(
-        `회원 수강권을 불러오지 못했습니다: ${error.message}`
-      )
-
-      return
+      alert(`회원 수강권을 불러오지 못했습니다: ${error.message}`)
+      return null
     }
 
-    setRegistrations(data || [])
+    return data || []
   }
 
-  async function loadGroupMemberRegistrations(memberId) {
-  const { data, error } = await supabase
-    .from('registrations')
-    .select('*')
-    .eq('member_id', memberId)
-    .eq('active', true)
-    .gt('remaining_count', 0)
-    .order('created_at', { ascending: false })
-
-  if (error) {
-    console.error(error)
-
-    alert(
-      `회원 수강권을 불러오지 못했습니다: ${error.message}`
+  // 지금 고를 수 있는 수강권: 사용중 + 잔여 1회 이상.
+  // 지금 연결된 수강권이 있으면 잔여가 0이어도 목록에 남겨 둡니다.
+  function getSelectableRegistrations(list, currentRegistrationId) {
+    const all = list || []
+    const available = all.filter(
+      (registration) =>
+        registration.active !== false &&
+        Number(registration.remaining_count || 0) > 0
     )
 
-    return
+    if (
+      currentRegistrationId &&
+      !available.some(
+        (registration) =>
+          String(registration.id) === String(currentRegistrationId)
+      )
+    ) {
+      const current = all.find(
+        (registration) =>
+          String(registration.id) === String(currentRegistrationId)
+      )
+
+      if (current) {
+        return [current, ...available]
+      }
+    }
+
+    return available
   }
 
-  setGroupRegistrations((prev) => ({
-    ...prev,
-    [memberId]: data || [],
-  }))
-}
+  function getMemberInfo(memberId) {
+    return (
+      allMembers.find((member) => String(member.id) === String(memberId)) ||
+      members.find((member) => String(member.id) === String(memberId)) ||
+      null
+    )
+  }
+
+  function getParticipantName(memberId) {
+    return getMemberInfo(memberId)?.name || `회원 ${memberId}`
+  }
+
+  function getParticipantPhone(memberId) {
+    return getMemberInfo(memberId)?.phone || ''
+  }
 
   // =========================
   // 코칭반 신청자 불러오기
@@ -256,14 +292,6 @@ function Schedule({ loadMembers }) {
     )
   }
 
-  function getMemberInfo(memberId) {
-    return (
-      allMembers.find((member) => String(member.id) === String(memberId)) ||
-      members.find((member) => String(member.id) === String(memberId)) ||
-      null
-    )
-  }
-
   // =========================
   // 날짜 관련
   // =========================
@@ -298,32 +326,6 @@ function Schedule({ loadMembers }) {
     setSelectedDate(null)
   }
 
-  function buildCalendarDays() {
-  const year = calendarDate.getFullYear()
-  const month = calendarDate.getMonth()
-
-  const firstDay = new Date(year, month, 1)
-  const lastDay = new Date(year, month + 1, 0)
-
-  const days = []
-
-  // 이번 달 시작 전 빈칸
-  for (let i = 0; i < firstDay.getDay(); i++) {
-    days.push(null)
-  }
-
-  // 이번 달 날짜
-  for (let day = 1; day <= lastDay.getDate(); day++) {
-    days.push(new Date(year, month, day))
-  }
-
-  // 마지막 주 토요일까지 빈칸 채우기
-  while (days.length % 7 !== 0) {
-    days.push(null)
-  }
-
-  return days
-}
 
   function lessonsForDate(dateString) {
   const dayLessons = lessons.filter(
@@ -367,21 +369,39 @@ function Schedule({ loadMembers }) {
 }
 
   // =========================
-  // 수업 등록 폼
+  // 수업 등록 / 수정 폼
   // =========================
 
-  function openLessonForm() {
+  function closeLessonForm() {
+    setShowForm(false)
     setEditingLesson(null)
+    setEditingRows([])
+
+    setForm({
+      participants: [],
+      lesson_date: '',
+      start_time: '',
+      end_time: '',
+      lesson_type: '개인레슨',
+      location: '',
+      memo: '',
+    })
+
+    setParticipantRegistrations({})
+    setPickMemberId('')
+    setMemberSearch('')
+    setCustomLocation(false)
+  }
+
+  function openLessonForm() {
+    closeLessonForm()
     setShowCoachingForm(false)
     setEditingCoaching(null)
 
-    const defaultDate =
-      selectedDate || getToday()
+    const defaultDate = selectedDate || getToday()
 
     setForm({
-      member_id: '',
-      registration_id: '',
-      group_members: [],
+      participants: [],
       lesson_date: defaultDate,
       start_time: '',
       end_time: '',
@@ -390,292 +410,365 @@ function Schedule({ loadMembers }) {
       memo: '',
     })
 
-    setRegistrations([])
     setShowForm(true)
   }
+
   async function openEditForm(lesson) {
-  if (isCoachingLesson(lesson)) {
-    openCoachingForm(lesson)
-    return
+    if (isCoachingLesson(lesson)) {
+      openCoachingForm(lesson)
+      return
+    }
+
+    // 같은 group_id 행 전체를 참가자로 불러옵니다 (그룹레슨은 행이 참가자 수만큼 있습니다).
+    const baseRow =
+      lessons.find((item) => String(item.id) === String(lesson.id)) || lesson
+
+    const groupRows = baseRow.group_id
+      ? lessons.filter((item) => item.group_id === baseRow.group_id)
+      : [baseRow]
+
+    const sortedRows = [...groupRows].sort(
+      (a, b) =>
+        String(a.start_time || '').localeCompare(String(b.start_time || '')) ||
+        Number(a.id) - Number(b.id)
+    )
+
+    // 참가자별로 수강권 전체를 불러옵니다 (잔여 0회인 연결 수강권도 보이게).
+    const memberIds = [
+      ...new Set(sortedRows.map((row) => String(row.member_id)).filter(Boolean)),
+    ]
+
+    const loaded = {}
+    await Promise.all(
+      memberIds.map(async (memberId) => {
+        const data = await fetchMemberRegistrations(memberId)
+        if (data !== null) {
+          loaded[memberId] = data
+        }
+      })
+    )
+
+    const participants = sortedRows.map((row) => {
+      const memberId = String(row.member_id || '')
+      const regs = loaded[memberId] || []
+      let registrationId = row.registration_id ? String(row.registration_id) : ''
+
+      if (!registrationId) {
+        const options = getSelectableRegistrations(regs, null)
+        registrationId = options[0] ? String(options[0].id) : ''
+      }
+
+      return {
+        key: `row-${row.id}`,
+        existingId: row.id,
+        member_id: memberId,
+        registration_id: registrationId,
+      }
+    })
+
+    const location = baseRow.location || ''
+    const isKnownLocation = POOL_LOCATIONS.includes(location)
+    const baseLessonType =
+      baseRow.lesson_type === '그룹레슨' || !baseRow.lesson_type
+        ? '개인레슨'
+        : BASE_LESSON_TYPES.includes(baseRow.lesson_type)
+          ? baseRow.lesson_type
+          : '기타'
+
+    setEditingLesson(baseRow)
+    setEditingRows(sortedRows.map((row) => ({ id: row.id })))
+    setParticipantRegistrations(loaded)
+    setPickMemberId('')
+    setMemberSearch('')
+    setCustomLocation(location !== '' && !isKnownLocation)
+
+    setForm({
+      participants,
+      lesson_date: baseRow.lesson_date || '',
+      start_time: baseRow.start_time ? baseRow.start_time.slice(0, 5) : '',
+      end_time: baseRow.end_time ? baseRow.end_time.slice(0, 5) : '',
+      lesson_type: baseLessonType,
+      location,
+      memo: baseRow.memo || '',
+    })
+
+    setShowCoachingForm(false)
+    setEditingCoaching(null)
+    setShowForm(true)
+
+    window.scrollTo({
+      top: 0,
+      behavior: 'smooth',
+    })
   }
 
-  setEditingLesson(lesson)
+  async function handleAddParticipant() {
+    if (!pickMemberId) {
+      alert('추가할 강습생을 선택해주세요.')
+      return
+    }
 
-  // 수정 화면에서도 이 회원의 수강권 목록을 다시 불러오기
-  const { data, error } = await supabase
-    .from('registrations')
-    .select('*')
-    .eq('member_id', lesson.member_id)
-    .eq('active', true)
-    .order('created_at', { ascending: false })
+    if (
+      (form.participants || []).some(
+        (item) => String(item.member_id) === String(pickMemberId)
+      )
+    ) {
+      alert('이미 추가된 강습생입니다.')
+      return
+    }
 
-  if (error) {
-    console.error(error)
-    alert(`수강권을 불러오지 못했습니다: ${error.message}`)
-    return
-  }
+    let regs = participantRegistrations[pickMemberId]
 
-  setRegistrations(data || [])
+    if (!regs) {
+      const data = await fetchMemberRegistrations(pickMemberId)
 
-  setForm({
-    member_id: String(lesson.member_id || ''),
-    registration_id: String(lesson.registration_id || ''),
-    lesson_date: lesson.lesson_date || '',
+      if (data === null) {
+        return
+      }
 
-    start_time: lesson.start_time
-      ? lesson.start_time.slice(0, 5)
-      : '',
+      regs = data
 
-    end_time: lesson.end_time
-      ? lesson.end_time.slice(0, 5)
-      : '',
+      setParticipantRegistrations((prev) => ({
+        ...prev,
+        [pickMemberId]: regs,
+      }))
+    }
 
-    lesson_type: lesson.lesson_type || '개인레슨',
-    location: lesson.location || '',
-    memo: lesson.memo || '',
-  })
-
-  setShowForm(true)
-
-  window.scrollTo({
-    top: 0,
-    behavior: 'smooth',
-  })
-}
-
-  async function handleMemberChange(e) {
-    const memberId = e.target.value
+    const options = getSelectableRegistrations(regs, null)
+    const defaultRegistrationId = options[0] ? String(options[0].id) : ''
 
     setForm((prev) => ({
       ...prev,
-      member_id: memberId,
-      registration_id: '',
+      participants: [
+        ...prev.participants,
+        {
+          key: `new-${pickMemberId}-${Date.now()}`,
+          existingId: null,
+          member_id: String(pickMemberId),
+          registration_id: defaultRegistrationId,
+        },
+      ],
     }))
 
-    await loadMemberRegistrations(memberId)
+    setPickMemberId('')
+    setMemberSearch('')
+  }
+
+  function removeParticipant(key) {
+    setForm((prev) => ({
+      ...prev,
+      participants: prev.participants.filter((item) => item.key !== key),
+    }))
+  }
+
+  function changeParticipantRegistration(key, registrationId) {
+    setForm((prev) => ({
+      ...prev,
+      participants: prev.participants.map((item) =>
+        item.key === key ? { ...item, registration_id: registrationId } : item
+      ),
+    }))
   }
 
   function handleChange(e) {
-  const { name, value } = e.target
+    const { name, value } = e.target
 
-  if (name === 'start_time') {
-    let endTime = ''
+    if (name === 'start_time') {
+      let endTime = ''
 
-    if (value) {
-      const [hour, minute] = value.split(':').map(Number)
+      if (value) {
+        const [hour, minute] = value.split(':').map(Number)
 
-      const endHour = hour + 3
+        const endHour = hour + 3
 
-      if (endHour < 24) {
-        endTime =
-          `${String(endHour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`
+        if (endHour < 24) {
+          endTime = `${String(endHour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`
+        }
       }
+
+      setForm((prev) => ({
+        ...prev,
+        start_time: value,
+        end_time: endTime,
+      }))
+
+      return
     }
 
     setForm((prev) => ({
       ...prev,
-      start_time: value,
-      end_time: endTime,
+      [name]: value,
     }))
-
-    return
   }
-
-  setForm((prev) => ({
-    ...prev,
-    [name]: value,
-  }))
-}
 
   async function handleSave(e) {
-  e.preventDefault()
+    e.preventDefault()
 
-  const isGroupLesson =
-    form.lesson_type === '그룹레슨'
+    const participants = form.participants || []
 
-  /* =========================
-     공통 검수
-  ========================= */
+    /* =========================
+       공통 검수
+    ========================= */
 
-  if (!form.lesson_date) {
-    alert('수업 날짜를 선택해주세요.')
-    return
-  }
-
-  if (!form.start_time) {
-    alert('시작 시간을 입력해주세요.')
-    return
-  }
-
-  /* =========================
-     개인레슨 검수
-  ========================= */
-
-  if (!isGroupLesson) {
-    if (!form.member_id) {
-      alert('회원을 선택해주세요.')
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(form.lesson_date || '')) {
+      alert('수업 날짜를 선택해주세요.')
       return
     }
 
-    if (!form.registration_id) {
-      alert('사용할 수강권을 선택해주세요.')
-      return
-    }
-  }
-
-  /* =========================
-     그룹레슨 검수
-  ========================= */
-
-  if (isGroupLesson) {
-    const groupMembers =
-      form.group_members || []
-
-    if (groupMembers.length < 2) {
-      alert('그룹레슨은 회원을 2명 이상 선택해주세요.')
+    if (!form.start_time) {
+      alert('시작 시간을 입력해주세요.')
       return
     }
 
-    const missingRegistration =
-      groupMembers.find(
-        (item) => !item.registration_id
-      )
+    if (
+      pickMemberId &&
+      !participants.some((item) => String(item.member_id) === String(pickMemberId))
+    ) {
+      alert('선택한 강습생이 아직 추가되지 않았습니다. "+ 추가" 버튼을 눌러주세요.')
+      return
+    }
+
+    if (participants.length === 0) {
+      alert('강습생을 1명 이상 추가해주세요.')
+      return
+    }
+
+    const missingRegistration = participants.find((item) => !item.registration_id)
 
     if (missingRegistration) {
       alert(
-        '선택한 회원의 수강권을 모두 지정해주세요.'
+        `${getParticipantName(missingRegistration.member_id)}님의 사용할 수강권을 선택해주세요.`
       )
       return
     }
-  }
 
-  setSaving(true)
+    // 참가자가 2명 이상이면 자동으로 그룹레슨, 1명이면 개인(또는 선택한 종류)
+    const isGroupLesson = participants.length >= 2
 
-  const lessonData = {
-    lesson_date: form.lesson_date,
-    start_time: form.start_time,
-    end_time: form.end_time || null,
-    lesson_type: form.lesson_type || null,
-    location: form.location || null,
-    memo: form.memo || null,
-  }
+    const effectiveLessonType = isGroupLesson
+      ? '그룹레슨'
+      : form.lesson_type === '그룹레슨' || !form.lesson_type
+        ? '개인레슨'
+        : form.lesson_type
 
-  let error = null
+    const lessonData = {
+      lesson_date: form.lesson_date,
+      start_time: form.start_time,
+      end_time: form.end_time || null,
+      lesson_type: effectiveLessonType,
+      location: form.location ? form.location.trim() : null,
+      memo: form.memo && form.memo.trim() ? form.memo.trim() : null,
+    }
 
-  /* =========================
-     기존 수업 수정
-  ========================= */
+    setSaving(true)
 
-  if (editingLesson) {
-    const result = await supabase
-      .from('lessons')
-      .update(lessonData)
-      .eq('id', editingLesson.id)
+    try {
+      /* =========================
+         기존 수업 수정
+         - 유지 참가자: 행 업데이트
+         - 추가 참가자: 새 행 삽입 (같은 group_id)
+         - 제거 참가자: delete_lesson_safe 로 삭제(차감된 수강권 자동 복원)
+      ========================= */
+      if (editingLesson) {
+        const originalIds = editingRows.map((row) => String(row.id))
+        const keptParticipants = participants.filter((item) => item.existingId)
+        const addedParticipants = participants.filter((item) => !item.existingId)
+        const keptIds = keptParticipants.map((item) => String(item.existingId))
+        const removedIds = originalIds.filter((id) => !keptIds.includes(id))
 
-    error = result.error
-  }
+        const targetGroupId = isGroupLesson
+          ? editingLesson.group_id || crypto.randomUUID()
+          : null
 
-  /* =========================
-     그룹레슨 신규등록
-  ========================= */
+        for (const item of keptParticipants) {
+          const { error } = await supabase
+            .from('lessons')
+            .update({
+              ...lessonData,
+              registration_id: Number(item.registration_id),
+              group_id: targetGroupId,
+            })
+            .eq('id', item.existingId)
 
-  else if (isGroupLesson) {
-    const groupId = crypto.randomUUID()
+          if (error) throw error
+        }
 
-    const groupLessonRows =
-      form.group_members.map((item) => ({
-        ...lessonData,
+        if (addedParticipants.length > 0) {
+          const rows = addedParticipants.map((item) => ({
+            ...lessonData,
+            member_id: Number(item.member_id),
+            registration_id: Number(item.registration_id),
+            group_id: targetGroupId,
+            status: 'scheduled',
+            count_deducted: false,
+            is_coaching: false,
+          }))
 
-        member_id: Number(item.member_id),
+          const { error } = await supabase.from('lessons').insert(rows)
 
-        registration_id: Number(
-          item.registration_id
-        ),
+          if (error) throw error
+        }
 
-        group_id: groupId,
+        for (const id of removedIds) {
+          const { error } = await supabase.rpc('delete_lesson_safe', {
+            p_lesson_id: Number(id),
+          })
 
-        status: 'scheduled',
+          if (error) throw error
+        }
+      } else if (isGroupLesson) {
+        /* =========================
+           그룹레슨 신규등록 (참가자 2명 이상)
+        ========================= */
+        const groupId = crypto.randomUUID()
 
-        count_deducted: false,
-      }))
-
-    const result = await supabase
-      .from('lessons')
-      .insert(groupLessonRows)
-
-    error = result.error
-  }
-
-  /* =========================
-     개인레슨 신규등록
-  ========================= */
-
-  else {
-    const result = await supabase
-      .from('lessons')
-      .insert([
-        {
+        const groupLessonRows = participants.map((item) => ({
           ...lessonData,
-
-          member_id: Number(
-            form.member_id
-          ),
-
-          registration_id: Number(
-            form.registration_id
-          ),
-
-          group_id: null,
-
+          member_id: Number(item.member_id),
+          registration_id: Number(item.registration_id),
+          group_id: groupId,
           status: 'scheduled',
-
           count_deducted: false,
-        },
-      ])
+        }))
 
-    error = result.error
+        const { error } = await supabase.from('lessons').insert(groupLessonRows)
+
+        if (error) throw error
+      } else {
+        /* =========================
+           개인레슨 신규등록 (참가자 1명)
+        ========================= */
+        const participant = participants[0]
+
+        const { error } = await supabase.from('lessons').insert([
+          {
+            ...lessonData,
+            member_id: Number(participant.member_id),
+            registration_id: Number(participant.registration_id),
+            group_id: null,
+            status: 'scheduled',
+            count_deducted: false,
+          },
+        ])
+
+        if (error) throw error
+      }
+
+      /* =========================
+         저장 성공
+      ========================= */
+      closeLessonForm()
+
+      await loadLessons()
+    } catch (error) {
+      console.error(error)
+
+      alert(`수업 저장 실패: ${error.message || '알 수 없는 오류'}`)
+    } finally {
+      setSaving(false)
+    }
   }
 
-  /* =========================
-     오류
-  ========================= */
-
-  if (error) {
-    console.error(error)
-
-    alert(
-      `수업 등록 실패: ${error.message}`
-    )
-
-    setSaving(false)
-    return
-  }
-
-  /* =========================
-     저장 성공
-  ========================= */
-
-  setShowForm(false)
-  setEditingLesson(null)
-
-  setForm({
-    member_id: '',
-    registration_id: '',
-    group_members: [],
-    lesson_date: '',
-    start_time: '',
-    end_time: '',
-    lesson_type: '',
-    location: '',
-    memo: '',
-  })
-
-  setGroupRegistrations({})
-
-  await loadLessons()
-
-  setSaving(false)
-}
 
   // =========================
   // 출석 처리
@@ -1042,6 +1135,97 @@ const coachingLessonsForRoster = lessons
   // 화면
   // =========================
 
+  function goToday() {
+    const today = new Date()
+
+    setCalendarDate(new Date(today.getFullYear(), today.getMonth(), 1))
+    setSelectedDate(getToday())
+  }
+
+  // =========================
+  // 수업 등록/수정 폼 - 강습생 선택 도우미
+  // =========================
+
+  const formParticipants = form.participants || []
+  const isGroupForm = formParticipants.length >= 2
+  const addedMemberIds = formParticipants.map((item) => String(item.member_id))
+
+  const filteredPickerMembers = members.filter((member) => {
+    if (addedMemberIds.includes(String(member.id))) {
+      return false
+    }
+
+    const query = memberSearch.trim().toLowerCase().replace(/[-\s]/g, '')
+
+    if (!query) {
+      return true
+    }
+
+    const haystack = `${member.name || ''}${member.phone || ''}`
+      .toLowerCase()
+      .replace(/[-\s]/g, '')
+
+    return haystack.includes(query)
+  })
+
+  // 달력 날짜 칸 안의 일정 표시
+  //   - 강사 화면: 수강생 이름 없이 "시간 + 장소(+ 인원 배지)"만 1줄에 1수업씩
+  //   - 이름·수정·삭제는 날짜를 누르면 아래 날짜별 수업 상세에서 확인
+  function renderCalendarEvents(dateString) {
+    const dayLessons = lessonsForDate(dateString)
+
+    return (
+      <>
+        {dayLessons.slice(0, MAX_CALENDAR_EVENTS).map((lesson) => {
+          const groupCount = lesson.group_members?.length || 1
+          const coachingLesson = isCoachingLesson(lesson)
+          const coachingCount = coachingLesson
+            ? getCoachingRequestsFor(lesson.id).length
+            : 0
+
+          const trainingLesson = isTrainingLesson(lesson)
+
+          let badgeText = ''
+
+          if (coachingLesson) {
+            badgeText = `코칭 ${coachingCount}${lesson.max_capacity ? `/${lesson.max_capacity}` : ''}`
+          } else if (groupCount > 1) {
+            badgeText = `${groupCount}명`
+          } else if (trainingLesson) {
+            badgeText = '트레이닝'
+          }
+
+          return (
+            <div
+              key={lesson.group_id || lesson.id}
+              className={`cal-event ${lesson.status || 'scheduled'}${coachingLesson ? ' coaching' : ''}${trainingLesson ? ' training' : ''}`}
+              title={`${formatTime(lesson.start_time)} ${lesson.location || '장소 미정'}`}
+            >
+              <span className="cal-event-time">
+                {formatTime(lesson.start_time)}
+              </span>
+
+              <span className="cal-event-location">
+                {lesson.location || '장소 미정'}
+              </span>
+
+              {badgeText && (
+                <span className="cal-event-badge">{badgeText}</span>
+              )}
+            </div>
+          )
+        })}
+
+        {dayLessons.length > MAX_CALENDAR_EVENTS && (
+          <span className="cal-event-more">
+            +{dayLessons.length - MAX_CALENDAR_EVENTS}건
+          </span>
+        )}
+      </>
+    )
+  }
+
+
   return (
     <>
       <div className="page-header page-header-row">
@@ -1085,225 +1269,151 @@ const coachingLessonsForRoster = lessons
             className="member-form"
             onSubmit={handleSave}
           >
-            <div className="form-field">
+            <div className="form-field form-field-full participant-picker-field">
               <label>
-                회원{' '}
-                <span className="required">
-                  *
-                </span>
+                강습생{' '}
+                <span className="required">*</span>
               </label>
 
-              {form.lesson_type === '그룹레슨' ? (
-  <div className="group-member-select">
-    {members.map((member) => {
-     const checked = (form.group_members || []).some(
-  (item) =>
-    String(item.member_id) === String(member.id)
-)
+              <div className="participant-picker">
+                <input
+                  type="search"
+                  className="participant-search"
+                  value={memberSearch}
+                  onChange={(e) => setMemberSearch(e.target.value)}
+                  placeholder="이름 · 연락처 검색"
+                  aria-label="강습생 검색"
+                />
 
-      return (
-        <label
-          key={member.id}
-          className="group-member-option"
-        >
-          <input
-            type="checkbox"
-            checked={checked}
-            disabled={!!editingLesson}
-         onChange={async (e) => {
-  const isChecked = e.target.checked
+                <select
+                  className="participant-select"
+                  value={pickMemberId}
+                  onChange={(e) => setPickMemberId(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault()
+                      handleAddParticipant()
+                    }
+                  }}
+                  aria-label="강습생 선택"
+                >
+                  <option value="">
+                    {members.length === 0
+                      ? '등록된 회원이 없습니다'
+                      : filteredPickerMembers.length === 0
+                        ? '추가할 수 있는 강습생이 없습니다'
+                        : '강습생 선택'}
+                  </option>
 
-  if (isChecked) {
-    setForm((prev) => ({
-      ...prev,
-      group_members: [
-        ...prev.group_members,
-        {
-          member_id: member.id,
-          registration_id: '',
-        },
-      ],
-    }))
+                  {filteredPickerMembers.map((member) => (
+                    <option key={member.id} value={String(member.id)}>
+                      {member.name}
+                      {member.phone ? ` (${member.phone})` : ''}
+                    </option>
+                  ))}
+                </select>
 
-    await loadGroupMemberRegistrations(member.id)
-  } else {
-    setForm((prev) => ({
-      ...prev,
-      group_members: prev.group_members.filter(
-        (item) =>
-          String(item.member_id) !== String(member.id)
-      ),
-    }))
+                <button
+                  type="button"
+                  className="primary-button participant-add-button"
+                  onClick={handleAddParticipant}
+                  disabled={!pickMemberId}
+                >
+                  + 추가
+                </button>
+              </div>
 
-    setGroupRegistrations((prev) => {
-      const next = { ...prev }
-      delete next[member.id]
-      return next
-    })
-  }
-}}
-          />
-
-          <span>
-            {member.name}
-            {member.phone
-              ? ` (${member.phone})`
-              : ''}
-          </span>
-        </label>
-      )
-    })}
-  </div>
-) : (
-  <select
-    name="member_id"
-    value={form.member_id}
-    onChange={handleMemberChange}
-    required
-    disabled={!!editingLesson}
-  >
-    <option value="">
-      회원 선택
-    </option>
-
-    {members.map((member) => (
-      <option
-        key={member.id}
-        value={member.id}
-      >
-        {member.name}
-        {member.phone
-          ? ` (${member.phone})`
-          : ''}
-      </option>
-    ))}
-  </select>
-)}
+              <small className="form-help">
+                1명만 추가하면 개인레슨, 2명 이상 추가하면 자동으로 그룹레슨으로 저장돼요.
+              </small>
             </div>
 
-            <div className="form-field">
+            <div className="form-field form-field-full">
               <label>
-                사용할 수강권{' '}
-                <span className="required">
-                  *
+                참가 강습생{' '}
+                <span className="participant-count-badge">
+                  {formParticipants.length}명
+                  {isGroupForm
+                    ? ' · 그룹레슨'
+                    : formParticipants.length === 1
+                      ? ' · 개인레슨'
+                      : ''}
                 </span>
               </label>
 
-              {form.lesson_type === '그룹레슨' ? (
-  <div className="group-registration-list">
-    {(form.group_members || []).length === 0 ? (
-      <div className="empty">
-        회원을 먼저 선택하세요.
-      </div>
-    ) : (
-     (form.group_members || []).map((item) => {
-        const member = members.find(
-          (m) =>
-            String(m.id) ===
-            String(item.member_id)
-        )
+              {formParticipants.length === 0 ? (
+                <div className="participant-empty">
+                  아직 추가된 강습생이 없습니다. 위에서 강습생을 고르고{' '}
+                  <strong>+ 추가</strong>를 눌러주세요.
+                </div>
+              ) : (
+                <div className="participant-list">
+                  {formParticipants.map((item) => {
+                    const regs = participantRegistrations[item.member_id]
+                    const options = getSelectableRegistrations(
+                      regs,
+                      item.registration_id
+                    )
+                    const phone = getParticipantPhone(item.member_id)
 
-        const memberRegistrations =
-          groupRegistrations[item.member_id] || []
+                    return (
+                      <div key={item.key} className="participant-row">
+                        <div className="participant-info">
+                          <strong className="participant-name">
+                            {getParticipantName(item.member_id)}
+                          </strong>
 
-        return (
-          <div
-            key={item.member_id}
-            className="group-registration-row"
-          >
-            <strong>
-              {member?.name || '회원'}
-            </strong>
+                          {phone && (
+                            <span className="participant-phone">{phone}</span>
+                          )}
 
-            <select
-              value={item.registration_id}
-              onChange={(e) => {
-                const registrationId =
-                  e.target.value
+                          {item.existingId && (
+                            <span className="participant-tag">기존 참가자</span>
+                          )}
 
-                setForm((prev) => ({
-                  ...prev,
+                          {regs && options.length === 0 && (
+                            <span className="participant-warning">
+                              사용 가능한 수강권이 없습니다. 회원 › 수강권에서 먼저 등록해주세요.
+                            </span>
+                          )}
+                        </div>
 
-                  group_members:
-                    prev.group_members.map(
-                      (groupMember) =>
-                        String(
-                          groupMember.member_id
-                        ) ===
-                        String(item.member_id)
-                          ? {
-                              ...groupMember,
-                              registration_id:
-                                registrationId,
-                            }
-                          : groupMember
-                    ),
-                }))
-              }}
-              required
-            >
-              <option value="">
-                수강권 선택
-              </option>
+                        <select
+                          className="participant-registration"
+                          value={item.registration_id}
+                          onChange={(e) =>
+                            changeParticipantRegistration(item.key, e.target.value)
+                          }
+                          aria-label={`${getParticipantName(item.member_id)} 사용할 수강권`}
+                        >
+                          <option value="">수강권 선택</option>
 
-              {memberRegistrations.map(
-                (registration) => (
-                  <option
-                    key={registration.id}
-                    value={registration.id}
-                  >
-                    {registration.ticket_name}
-                    {' - 잔여 '}
-                    {registration.remaining_count}회
-                  </option>
-                )
+                          {options.map((registration) => (
+                            <option
+                              key={registration.id}
+                              value={String(registration.id)}
+                            >
+                              {registration.ticket_name} - 잔여{' '}
+                              {registration.remaining_count}회
+                              {registration.active === false ? ' (종료)' : ''}
+                            </option>
+                          ))}
+                        </select>
+
+                        <button
+                          type="button"
+                          className="participant-remove"
+                          onClick={() => removeParticipant(item.key)}
+                          aria-label={`${getParticipantName(item.member_id)} 제거`}
+                          title="참가자 제거"
+                        >
+                          ×
+                        </button>
+                      </div>
+                    )
+                  })}
+                </div>
               )}
-            </select>
-          </div>
-        )
-      })
-    )}
-  </div>
-) : (
-  <select
-    name="registration_id"
-    value={form.registration_id}
-    onChange={handleChange}
-    disabled={
-      !form.member_id ||
-      !!editingLesson
-    }
-    required
-  >
-    <option value="">
-      {form.member_id
-        ? '수강권 선택'
-        : '회원을 먼저 선택하세요'}
-    </option>
-
-    {registrations.map(
-      (registration) => (
-        <option
-          key={registration.id}
-          value={registration.id}
-        >
-          {registration.ticket_name}
-          {' - 잔여 '}
-          {registration.remaining_count}회
-        </option>
-      )
-    )}
-  </select>
-)}
-
-              {form.member_id &&
-                registrations.length ===
-                  0 && (
-                  <small className="form-help">
-                    사용 가능한 수강권이
-                    없습니다.
-                  </small>
-                )}
             </div>
 
             <div className="form-field">
@@ -1446,29 +1556,30 @@ const coachingLessonsForRoster = lessons
             <div className="form-field">
               <label>수업 종류</label>
 
-              <select
-                name="lesson_type"
-                value={
-                  form.lesson_type
-                }
-                onChange={handleChange}
-              >
-                <option value="개인레슨">
-                  개인레슨
-                </option>
-
-                <option value="그룹레슨">
+              {isGroupForm ? (
+                <div className="lesson-type-auto">
                   그룹레슨
-                </option>
+                  <span>참가 강습생 2명 이상 · 자동 적용</span>
+                </div>
+              ) : (
+                <select
+                  name="lesson_type"
+                  value={form.lesson_type}
+                  onChange={handleChange}
+                >
+                  {BASE_LESSON_TYPES.map((type) => (
+                    <option key={type} value={type}>
+                      {type}
+                    </option>
+                  ))}
+                </select>
+              )}
 
-                <option value="체험수업">
-                  체험수업
-                </option>
-
-                <option value="기타">
-                  기타
-                </option>
-              </select>
+              <small className="form-help">
+                {isGroupForm
+                  ? '강습생이 2명 이상이라 그룹레슨으로 저장됩니다.'
+                  : '2명 이상 추가하면 자동으로 그룹레슨으로 저장됩니다.'}
+              </small>
             </div>
 
             <div className="form-field form-field-full">
@@ -1526,25 +1637,27 @@ const coachingLessonsForRoster = lessons
   )}
 </div>
 
-           <div className="form-field form-field-full">
-  <label>특이사항</label>
+            <div className="form-field form-field-full">
+              <label>진도 · 특이사항</label>
 
-  <textarea
-    name="memo"
-    value={form.memo}
-    onChange={handleChange}
-    placeholder="예: 컨디션 저하, 특정 동작 어려움, 다음 수업 체크사항"
-  />
-</div>
+              <textarea
+                name="memo"
+                value={form.memo}
+                onChange={handleChange}
+                placeholder="예: 컨디션 저하, 특정 동작 어려움, 다음 수업 체크사항"
+              />
+
+              <small className="form-help">
+                여기에 저장한 내용은 <strong>회원 › 진도 · 특이사항</strong>에서 그 회원의 기본 메모·다른 수업 기록과 함께 한 타임라인으로 볼 수 있어요.
+                {isGroupForm && ' 그룹레슨은 참가 강습생 모두에게 같은 내용으로 기록됩니다.'}
+              </small>
+            </div>
 
             <div className="form-actions">
               <button
                 type="button"
                 className="secondary-button"
-                onClick={() => {
-  setShowForm(false)
-  setEditingLesson(null)
-}}
+                onClick={closeLessonForm}
               >
                 취소
               </button>
@@ -1743,149 +1856,15 @@ const coachingLessonsForRoster = lessons
     달력
 ====================== */}
 
-<section className="panel schedule-calendar">
-  <div className="schedule-calendar-header">
-    <div className="calendar-month-nav">
-      <button
-        type="button"
-        onClick={() => changeMonth(-1)}
-        aria-label="이전 달"
-      >
-        ‹
-      </button>
-
-      <h2>
-        {calendarDate.getFullYear()}년{' '}
-        {calendarDate.getMonth() + 1}월
-      </h2>
-
-      <button
-        type="button"
-        onClick={() => changeMonth(1)}
-        aria-label="다음 달"
-      >
-        ›
-      </button>
-    </div>
-
-    <button
-      type="button"
-      className="today-button"
-      onClick={() => {
-        const today = new Date()
-        setCalendarDate(
-          new Date(
-            today.getFullYear(),
-            today.getMonth(),
-            1
-          )
-        )
-        setSelectedDate(getToday())
-      }}
-    >
-      오늘
-    </button>
-  </div>
-
-  <div className="schedule-weekdays">
-    <div className="sunday">일</div>
-    <div>월</div>
-    <div>화</div>
-    <div>수</div>
-    <div>목</div>
-    <div>금</div>
-    <div className="saturday">토</div>
-  </div>
-
-  <div className="schedule-calendar-grid">
-    {buildCalendarDays().map((date, index) => {
-      if (!date) {
-        return (
-          <div
-            key={`blank-${index}`}
-            className="schedule-calendar-cell blank-cell"
-          />
-        )
-      }
-
-      const dateString = dateToString(date)
-      const dayLessons = lessonsForDate(dateString)
-      const isToday = dateString === getToday()
-      const isSelected = dateString === selectedDate
-      const dayOfWeek = date.getDay()
-
-      return (
-        <button
-          type="button"
-          key={dateString}
-          className={[
-            'schedule-calendar-cell',
-            isToday ? 'is-today' : '',
-            isSelected ? 'is-selected' : '',
-            dayOfWeek === 0 ? 'is-sunday' : '',
-            dayOfWeek === 6 ? 'is-saturday' : '',
-          ].join(' ')}
-          onClick={() =>
-            setSelectedDate(
-              isSelected ? null : dateString
-            )
-          }
-        >
-          <div className="schedule-date-row">
-            <span className="schedule-date-number">
-              {date.getDate()}
-            </span>
-
-            {dayLessons.length > 0 && (
-              <span className="lesson-count">
-                {dayLessons.length}
-              </span>
-            )}
-          </div>
-
-          <div className="schedule-day-events">
-            {dayLessons.slice(0, 3).map((lesson) => {
-  const groupCount =
-    lesson.group_members?.length || 1
-
-  const coachingLesson = isCoachingLesson(lesson)
-
-  const coachingCount = coachingLesson
-    ? getCoachingRequestsFor(lesson.id).length
-    : 0
-
-  const displayName = coachingLesson
-    ? `코칭반 ${coachingCount}${lesson.max_capacity ? `/${lesson.max_capacity}` : ''}`
-    : groupCount > 1
-      ? `${lesson.members?.name || ''} 외 ${groupCount - 1}명`
-      : lesson.members?.name || ''
-
-  return (
-    <div
-      key={lesson.group_id || lesson.id}
-      className={`schedule-event ${lesson.status}${coachingLesson ? ' coaching-event' : ''}`}
-    >
-      <span className="schedule-event-time">
-        {lesson.location || '-'}
-      </span>
-
-      <span className="schedule-event-name">
-        {formatTime(lesson.start_time)} {displayName}
-      </span>
-    </div>
-  )
-})}
-
-            {dayLessons.length > 3 && (
-              <span className="more-events">
-                +{dayLessons.length - 3}건 더보기
-              </span>
-            )}
-          </div>
-        </button>
-      )
-    })}
-  </div>
+<MonthCalendar
+  calendarDate={calendarDate}
+  selectedDate={selectedDate}
+  onSelectDate={setSelectedDate}
+  onChangeMonth={changeMonth}
+  onToday={goToday}
+  getDayCount={(dateString) => lessonsForDate(dateString).length}
+  renderDayEvents={renderCalendarEvents}
+>
 
  {selectedDate && (
   <div className="mobile-selected-lessons">
@@ -2125,7 +2104,7 @@ const coachingLessonsForRoster = lessons
     )}
   </div>
 )}
-</section>
+</MonthCalendar>
 
       {/* =====================
           코칭반 신청자 명단

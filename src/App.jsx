@@ -10,6 +10,13 @@ import Payments from './pages/Payments'
 import Requests from './pages/Requests'
 import StudentPortal from './pages/StudentPortal'
 
+// 수강생이 카카오/구글 소셜 로그인으로 들어와도 관리자 화면은 열리지 않게 합니다.
+// (관리자 = 이메일/비밀번호 강사 계정. DB 쪽에서도 is_admin() 정책으로 한 번 더 막습니다)
+function isAdminSession(session) {
+  const provider = session?.user?.app_metadata?.provider
+  return !!session && provider !== 'kakao' && provider !== 'google'
+}
+
 function App() {
   const [session, setSession] = useState(null)
   const [loading, setLoading] = useState(true)
@@ -59,10 +66,11 @@ const [showWelcome, setShowWelcome] = useState(false)
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => {
-      setSession(data.session)
+      const adminSession = isAdminSession(data.session) ? data.session : null
+      setSession(adminSession)
       setLoading(false)
 
-      if (data.session) {
+      if (adminSession) {
         loadMembers()
       }
     })
@@ -72,9 +80,10 @@ const [showWelcome, setShowWelcome] = useState(false)
     const {
       data: { subscription },
     } = supabase.auth.onAuthStateChange((event, newSession) => {
-  setSession(newSession)
+  const adminSession = isAdminSession(newSession) ? newSession : null
+  setSession(adminSession)
 
-  if (newSession) {
+  if (adminSession) {
     loadMembers()
 
     if (event === 'SIGNED_IN') {
@@ -276,7 +285,7 @@ console.log('합친결과:', mergedMembers)
               window.location.hash = '#/student'
             }}
           >
-            🧑‍🎓 수강생 예약 · 코칭반 일정
+            🧑‍🎓 수강생 페이지 · 수업 일정
           </button>
         </div>
       </div>

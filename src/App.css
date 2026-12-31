@@ -743,7 +743,8 @@ input {
   align-items: stretch;
 
   min-width: 0;
-  height: 125px;
+  min-height: 125px;
+  height: auto;
   padding: 8px 9px;
 
   border: 0;
@@ -764,7 +765,8 @@ input {
 }
 
 .schedule-calendar-cell.blank-cell {
-  height: 125px;
+  min-height: 125px;
+  height: auto;
   background: #fafafa;
   cursor: default;
 }
@@ -872,6 +874,91 @@ input {
   font-size: 10px;
 }
 
+/* =========================
+   강사 달력 - 시간 · 장소 압축 표시 (여러 줄)
+========================= */
+
+.cal-event {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+
+  min-width: 0;
+  padding: 3px 6px;
+
+  border-radius: 5px;
+  background: #eef2ff;
+  color: #4b5fc0;
+
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.cal-event-time {
+  flex: 0 0 auto;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.cal-event-location {
+  flex: 1 1 auto;
+  min-width: 0;
+
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+
+  font-weight: 500;
+}
+
+.cal-event-badge {
+  flex: 0 0 auto;
+  padding: 0 5px;
+
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.75);
+
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+
+.cal-event.attended {
+  background: #e9f7ef;
+  color: #237a48;
+}
+
+.cal-event.cancelled {
+  background: #f0f1f2;
+  color: #8a8a8a;
+  text-decoration: line-through;
+}
+
+.cal-event.absent {
+  background: #fff0ef;
+  color: #bd433b;
+}
+
+.cal-event.coaching {
+  background: #e7f1ff;
+  color: #2f5fa8;
+}
+
+/* 강사 개인 훈련(더미 회원 '트레이닝') 일정 — 수강생 달력에서는 숨겨짐 */
+.cal-event.training {
+  background: #fff3df;
+  color: #9a5b08;
+}
+
+.cal-event-more {
+  padding-left: 2px;
+  color: #888;
+  font-size: 11px;
+  font-weight: 600;
+}
+
 .selected-date-info {
   display: flex;
   align-items: center;
@@ -911,7 +998,8 @@ input {
   }
 
   .schedule-calendar-cell {
-    height: 67px;
+    min-height: 67px;
+    height: auto;
     padding: 5px;
   }
 
@@ -2634,17 +2722,17 @@ button {
     border-left: 1px solid #e7e9ec;
   }
 
-  /* 날짜칸 높이 크게 */
+  /* 날짜칸 높이 크게 - 수업이 여러 개면 줄이 늘어나도록 자동 높이 */
   .schedule-calendar-cell,
   .schedule-calendar-cell.blank-cell {
     width: 100% !important;
 
     min-height: 105px !important;
-    height: 105px !important;
+    height: auto !important;
 
     box-sizing: border-box !important;
 
-    padding: 6px 5px !important;
+    padding: 6px 4px !important;
 
     border: 0 !important;
     border-right: 1px solid #e7e9ec !important;
@@ -2652,7 +2740,7 @@ button {
 
     background: #fff;
 
-    overflow: hidden !important;
+    overflow: visible !important;
 
     text-align: left;
     vertical-align: top;
@@ -2728,7 +2816,46 @@ button {
     width: 100%;
     margin-top: 2px;
 
-    overflow: hidden !important;
+    overflow: visible !important;
+  }
+
+  /* 강사 달력 - 모바일: 시간 / 장소(+인원) 두 줄로 압축해 여러 수업을 한눈에 */
+  .cal-event {
+    flex-wrap: wrap;
+    row-gap: 0;
+    column-gap: 3px;
+
+    width: 100%;
+    min-width: 0;
+    padding: 2px 3px !important;
+
+    border-radius: 4px !important;
+
+    font-size: 8.5px !important;
+    line-height: 1.25 !important;
+  }
+
+  .cal-event-time {
+    flex: 0 0 100%;
+    font-size: 8.5px !important;
+    font-weight: 800;
+  }
+
+  .cal-event-location {
+    flex: 1 1 auto;
+    font-size: 8.5px !important;
+  }
+
+  .cal-event-badge {
+    flex: 0 0 auto;
+    padding: 0 3px !important;
+    font-size: 7.5px !important;
+    line-height: 1.4 !important;
+  }
+
+  .cal-event-more {
+    padding-left: 2px;
+    font-size: 8px;
   }
 
   .schedule-event {
@@ -5045,4 +5172,1415 @@ button.quick-link-card {
     align-items: flex-start;
     gap: 6px;
   }
+}
+/* =========================================================
+   수강생 페이지 — 달력 우선 개편 (로그인 배너 · 일정 카드 · 모달)
+========================================================= */
+
+.student-account-strip,
+.student-login-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 13px 16px;
+  border: 1px solid #dfe7f5;
+  border-radius: 14px;
+  background: #fff;
+  box-shadow: 0 2px 10px rgba(40, 50, 70, 0.03);
+}
+
+.student-login-banner {
+  border-color: #d9e4fb;
+  background: #f5f9ff;
+}
+
+.student-account-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.student-account-text strong {
+  color: #2b3240;
+  font-size: 15px;
+  font-weight: 800;
+  letter-spacing: -0.2px;
+}
+
+.student-account-text span {
+  color: #737982;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.student-account-actions {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+  gap: 6px;
+}
+
+.student-secondary-button.small {
+  padding: 8px 12px;
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.student-refresh-button.small {
+  padding: 8px 12px;
+  font-size: 13px;
+}
+
+.student-calendar-note {
+  margin-top: 14px;
+  padding: 14px 0 2px;
+  border-top: 1px solid #eceef1;
+  color: #8a9098;
+  font-size: 13px;
+  text-align: center;
+}
+
+.student-calendar-note.is-error {
+  color: #c34e46;
+}
+
+/* 날짜 선택 시 나오는 일정 카드 (시간 · 풀장 · 참석인원수 + 참가 신청) */
+
+.student-day-panel {
+  margin-top: 14px;
+  padding: 16px;
+  border: 1px solid #e7e9ec;
+  border-radius: 14px;
+  background: #fff;
+}
+
+.student-day-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 14px;
+}
+
+.student-day-header > div {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.student-day-header strong {
+  color: #2b3240;
+  font-size: 16px;
+  font-weight: 800;
+}
+
+.student-day-header span {
+  color: #8a9098;
+  font-size: 12px;
+}
+
+.student-day-header button {
+  padding: 6px 10px;
+  border: 1px solid #e0e3e7;
+  border-radius: 7px;
+  background: #fff;
+  color: #666;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.student-day-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.student-day-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 13px 14px;
+  border: 1px solid #e8ebef;
+  border-radius: 12px;
+  background: #f9fbfd;
+}
+
+.student-day-card-main {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.student-day-time {
+  color: #30343a;
+  font-size: 16px;
+  font-weight: 800;
+  letter-spacing: -0.2px;
+}
+
+.student-day-meta {
+  color: #616976;
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.student-day-card-action {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+  gap: 8px;
+}
+
+.student-day-badge {
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: #e3f5eb;
+  color: #237a48;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.student-day-badge.waiting {
+  background: #eef3ff;
+  color: #4f6ecb;
+}
+
+.student-day-badge.full {
+  background: #fff0ef;
+  color: #c34e46;
+}
+
+.student-day-empty {
+  padding: 18px 0;
+  color: #9aa1ab;
+  font-size: 13px;
+  text-align: center;
+}
+
+.student-day-foot {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 10px;
+}
+
+.student-day-more {
+  padding: 6px 4px;
+  border: 0;
+  background: transparent;
+  color: #3f6edb;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+/* 수강생 로그인 · 참가 신청 모달 */
+
+.student-modal-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: rgba(24, 30, 42, 0.48);
+  overflow-y: auto;
+}
+
+.student-modal {
+  width: 100%;
+  max-width: 420px;
+  max-height: calc(100vh - 40px);
+  padding: 22px 22px 20px;
+  border-radius: 18px;
+  background: #fff;
+  box-shadow: 0 20px 60px rgba(20, 30, 50, 0.25);
+  overflow-y: auto;
+  box-sizing: border-box;
+}
+
+.student-modal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 14px;
+}
+
+.student-modal-head strong {
+  color: #2b3240;
+  font-size: 18px;
+  font-weight: 800;
+  letter-spacing: -0.3px;
+}
+
+.student-modal-close {
+  width: 32px;
+  height: 32px;
+  border: 0;
+  border-radius: 8px;
+  background: #f1f4f8;
+  color: #5a6270;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.student-modal-slot {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-bottom: 14px;
+  padding: 12px 14px;
+  border: 1px solid #dfe7f5;
+  border-radius: 12px;
+  background: #f5f8fd;
+}
+
+.student-modal-slot strong {
+  color: #2b3240;
+  font-size: 15px;
+  font-weight: 800;
+}
+
+.student-modal-slot span {
+  color: #5c6470;
+  font-size: 13px;
+}
+
+.student-modal .student-login-desc {
+  margin: 0 0 16px;
+  font-size: 13px;
+  text-align: left;
+}
+
+.student-modal-desc {
+  margin: 0 0 12px;
+  color: #5c6470;
+  font-size: 14px;
+  line-height: 1.55;
+}
+
+.student-modal-hint {
+  margin: 0;
+  color: #8a9098;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.student-apply-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.student-modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+.student-modal-actions .student-primary-button.small,
+.student-modal-actions .student-secondary-button {
+  padding: 11px 18px;
+  font-size: 14px;
+}
+
+@media (max-width: 768px) {
+  .student-account-strip,
+  .student-login-banner {
+    flex-wrap: wrap;
+    padding: 12px 14px;
+    gap: 10px;
+  }
+
+  .student-login-banner .student-primary-button.small {
+    width: 100%;
+  }
+
+  .student-account-actions {
+    width: 100%;
+  }
+
+  .student-account-actions > button {
+    flex: 1;
+  }
+
+  .student-day-panel {
+    padding: 14px 12px;
+  }
+
+  .student-modal-overlay {
+    align-items: flex-end;
+    padding: 0;
+  }
+
+  .student-modal {
+    max-width: none;
+    max-height: 88vh;
+    padding: 20px 18px calc(18px + env(safe-area-inset-bottom));
+    border-radius: 18px 18px 0 0;
+  }
+
+  .student-modal-actions {
+    flex-direction: row-reverse;
+  }
+
+  .student-modal-actions > button {
+    flex: 1;
+  }
+}
+
+@media (max-width: 480px) {
+  .student-day-card {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
+
+  .student-day-card-action {
+    justify-content: flex-end;
+  }
+
+  .student-day-card-action .student-primary-button.small {
+    flex: 1;
+  }
+}
+
+/* 소셜 로그인 버튼 (카카오 · 구글) */
+
+.student-social-buttons {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.student-social-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  padding: 13px 16px;
+  border: 1px solid #dcdfe4;
+  border-radius: 10px;
+  background: #fff;
+  color: #2f3542;
+  font-size: 15px;
+  font-weight: 700;
+  cursor: pointer;
+  box-sizing: border-box;
+}
+
+.student-social-button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.student-social-button.kakao {
+  border-color: #f3d900;
+  background: #fee500;
+  color: #191919;
+}
+
+.student-social-button.kakao:hover {
+  background: #f8df00;
+}
+
+.student-social-button.google:hover {
+  background: #f5f7fa;
+}
+
+.student-social-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.student-social-button.kakao .student-social-icon {
+  background: #191919;
+  color: #fee500;
+}
+
+.student-social-button.google .student-social-icon {
+  border: 1px solid #dcdfe4;
+  background: #fff;
+  color: #4285f4;
+  font-size: 15px;
+}
+
+.student-modal .student-error {
+  margin-bottom: 10px;
+}
+
+/* =========================================================
+   추천인 코드 제도 — 강사(신청 관리 › 추천인 혜택) · 수강생 공용
+========================================================= */
+
+/* 신청 관리 상단 섹션 탭 (강습·코칭반 신청 / 추천인 혜택) */
+.req-section-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 18px;
+}
+
+.req-section-tab {
+  padding: 11px 18px;
+  border: 1px solid #dfe3e8;
+  border-radius: 10px;
+  background: #fff;
+  color: #555b63;
+  font-size: 15px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.req-section-tab:hover {
+  background: #f4f6f9;
+}
+
+.req-section-tab.active {
+  border-color: #9db8ed;
+  background: #eef4ff;
+  color: #315fbe;
+  box-shadow: inset 0 0 0 1px #9db8ed;
+}
+
+.referral-guide {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 16px;
+  padding: 14px 16px;
+  border: 1px solid #f1e3c3;
+  border-radius: 12px;
+  background: #fffaf0;
+}
+
+.referral-guide strong {
+  color: #7a5a16;
+  font-size: 14px;
+  font-weight: 800;
+}
+
+.referral-guide span {
+  color: #7d6a44;
+  font-size: 13px;
+  line-height: 1.5;
+  word-break: keep-all;
+}
+
+.referral-reward-badge {
+  padding: 4px 9px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.referral-reward-badge.giftcard {
+  background: #eef4ff;
+  color: #3f6edb;
+}
+
+.referral-reward-badge.payback {
+  background: #fff1e2;
+  color: #b5600d;
+}
+
+.req-status.paid {
+  background: #e3f5eb;
+  color: #1c7a4a;
+}
+
+.req-card.status-paid {
+  border-left: 4px solid #2f9e6a;
+}
+
+.referral-info-grid strong {
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
+.referral-account-line {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.referral-copy-mini {
+  flex-shrink: 0;
+  padding: 3px 8px;
+  border: 1px solid #d5dbe4;
+  border-radius: 6px;
+  background: #fff;
+  color: #3561bd;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.referral-copy-mini:hover {
+  background: #eef4ff;
+}
+
+.referral-missing {
+  color: #b5600d;
+  font-weight: 600;
+}
+
+/* ---------- 수강생 화면 ---------- */
+
+.student-referral {
+  scroll-margin-top: 12px;
+}
+
+.referral-conditions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 14px;
+}
+
+.referral-condition-chip {
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: #fff4dd;
+  color: #8a5a12;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.referral-banner {
+  margin: 0 0 14px;
+}
+
+.referral-code-card {
+  padding: 16px 18px;
+  border: 1px solid #dbe6fb;
+  border-radius: 14px;
+  background: #f5f9ff;
+}
+
+.referral-code-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+}
+
+.referral-code-head strong {
+  color: #2b3240;
+  font-size: 15px;
+  font-weight: 800;
+}
+
+.referral-code-head span {
+  color: #5c6a85;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.referral-code-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 10px;
+}
+
+.referral-code-value {
+  flex: 1;
+  min-width: 0;
+  padding: 10px 14px;
+  border: 1px dashed #9db8ed;
+  border-radius: 10px;
+  background: #fff;
+  color: #2c5bc4;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 22px;
+  font-weight: 800;
+  letter-spacing: 1.5px;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.referral-copy-button {
+  flex-shrink: 0;
+  min-width: 76px;
+}
+
+.referral-help {
+  margin: 10px 0 0;
+  color: #737982;
+  font-size: 12px;
+  line-height: 1.55;
+  word-break: keep-all;
+}
+
+.referral-payout-box,
+.referral-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 14px;
+  padding: 16px 18px;
+  border: 1px solid #e7eaf0;
+  border-radius: 14px;
+  background: #fafbfd;
+}
+
+.referral-subhead {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+}
+
+.referral-subhead strong {
+  color: #2b3240;
+  font-size: 15px;
+  font-weight: 800;
+}
+
+.referral-subhead span {
+  color: #8a9098;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.referral-choice-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.referral-choice {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 11px 12px;
+  border: 1px solid #dcdfe4;
+  border-radius: 10px;
+  background: #fff;
+  text-align: left;
+  cursor: pointer;
+}
+
+.referral-choice strong {
+  color: #30343a;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.referral-choice span {
+  color: #8a9098;
+  font-size: 12px;
+}
+
+.referral-choice:hover {
+  border-color: #b9c8e6;
+}
+
+.referral-choice.active {
+  border-color: #4a78df;
+  background: #eef4ff;
+  box-shadow: inset 0 0 0 1px #4a78df;
+}
+
+.referral-choice.active strong {
+  color: #2c5bc4;
+}
+
+.referral-choice.active span {
+  color: #4f6ecb;
+}
+
+.referral-payback-box {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 13px;
+  border: 1px solid #f3d6b0;
+  border-radius: 11px;
+  background: #fff8ef;
+}
+
+.referral-payback-note {
+  margin: 0;
+  color: #9a5b10;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.5;
+  word-break: keep-all;
+}
+
+.referral-confirm {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  color: #4a5058;
+  font-size: 13px;
+  line-height: 1.45;
+  cursor: pointer;
+  word-break: keep-all;
+}
+
+.referral-confirm input {
+  width: 18px;
+  height: 18px;
+  margin: 1px 0 0;
+  flex-shrink: 0;
+  accent-color: #3f6edb;
+}
+
+.referral-confirm strong {
+  color: #2c5bc4;
+}
+
+.referral-pay-note {
+  padding: 10px 12px;
+  border-radius: 9px;
+  background: #f1f4f8;
+  color: #5c6470;
+  font-size: 12px;
+  line-height: 1.55;
+  word-break: keep-all;
+}
+
+.referral-pay-note strong {
+  color: #343a46;
+}
+
+.referral-field-label {
+  color: #4a5058;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.referral-field-label em {
+  color: #d93025;
+  font-style: normal;
+}
+
+.referral-inline-error {
+  margin: 0;
+}
+
+.referral-box-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.referral-saved {
+  color: #237a48;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.referral-friends {
+  margin-top: 14px;
+  padding: 14px 16px;
+  border: 1px solid #e7eaf0;
+  border-radius: 12px;
+  background: #fafbfd;
+}
+
+.referral-friends > strong {
+  color: #343a46;
+  font-size: 14px;
+  font-weight: 800;
+}
+
+.referral-friends ul {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.referral-friends li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: #fff;
+  color: #30343a;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.referral-my-claims {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 14px;
+}
+
+.referral-claim-card {
+  padding: 14px 16px;
+  border: 1px solid #dbe6fb;
+  border-radius: 12px;
+  background: #f5f9ff;
+}
+
+.referral-claim-card.status-paid {
+  border-color: #bfe0ce;
+  background: #f4fbf7;
+}
+
+.referral-claim-card.status-rejected {
+  border-color: #f3cfcc;
+  background: #fdf8f8;
+}
+
+.referral-claim-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.referral-claim-top strong {
+  color: #2b3240;
+  font-size: 14px;
+  font-weight: 800;
+}
+
+.referral-claim-meta {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 5px 12px;
+  margin-top: 10px;
+}
+
+.referral-claim-meta span {
+  color: #8a9098;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.referral-claim-meta strong {
+  color: #30343a;
+  font-size: 13px;
+  font-weight: 600;
+  word-break: keep-all;
+}
+
+.student-status-tag.paid {
+  background: #e3f5eb;
+  color: #1c7a4a;
+}
+
+@media (max-width: 768px) {
+  .req-section-tab {
+    flex: 1;
+    padding: 10px 10px;
+    font-size: 14px;
+  }
+
+  .referral-code-card,
+  .referral-payout-box,
+  .referral-form {
+    padding: 14px 13px;
+  }
+
+  .referral-code-value {
+    font-size: 19px;
+    letter-spacing: 1px;
+    padding: 10px 8px;
+  }
+
+  .referral-form .student-form-actions .student-primary-button {
+    width: 100%;
+  }
+
+  .referral-box-actions .student-secondary-button {
+    flex: 1;
+  }
+}
+
+/* =========================
+   수업 폼 - 강습생 선택 + 추가
+========================= */
+
+.participant-picker {
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+}
+
+.participant-picker .participant-search {
+  flex: 0 0 170px;
+  width: auto;
+  min-width: 0;
+}
+
+.participant-picker .participant-select {
+  flex: 1 1 0;
+  width: auto;
+  min-width: 0;
+}
+
+.participant-picker .participant-add-button {
+  flex: 0 0 auto;
+  padding: 0 20px;
+  white-space: nowrap;
+}
+
+.participant-picker .participant-add-button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.participant-count-badge {
+  color: #4d63c4;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.participant-empty {
+  padding: 18px 14px;
+  border: 1px dashed #d5dae0;
+  border-radius: 10px;
+  background: #fafbfc;
+  color: #7b818a;
+  font-size: 13px;
+  text-align: center;
+}
+
+.participant-empty strong {
+  color: #3b63c4;
+}
+
+.participant-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.participant-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid #e1e6ec;
+  border-radius: 10px;
+  background: #f8fafc;
+}
+
+.participant-info {
+  display: flex;
+  flex: 0 1 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+  max-width: 44%;
+  min-width: 0;
+}
+
+.participant-name {
+  color: #202124;
+  font-size: 14px;
+}
+
+.participant-phone {
+  color: #8b9199;
+  font-size: 12px;
+}
+
+.participant-tag {
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: #e5ecfb;
+  color: #3959b5;
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.participant-warning {
+  flex-basis: 100%;
+  color: #c0562f;
+  font-size: 11px;
+  line-height: 1.4;
+}
+
+.participant-row .participant-registration {
+  flex: 1 1 auto;
+  width: auto;
+  min-width: 0;
+  padding: 9px 10px;
+  border: 1px solid #dcdfe4;
+  border-radius: 8px;
+  background: #fff;
+  font-size: 13px;
+}
+
+.participant-remove {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 1px solid #f0c9c4;
+  border-radius: 50%;
+  background: #fff5f4;
+  color: #c9453b;
+  cursor: pointer;
+  font-size: 18px;
+  line-height: 1;
+}
+
+.participant-remove:hover {
+  background: #fde8e6;
+}
+
+@media (max-width: 768px) {
+  .participant-picker {
+    flex-wrap: wrap;
+  }
+
+  .participant-picker .participant-search {
+    flex: 1 1 100%;
+  }
+
+  .participant-picker .participant-select {
+    flex: 1 1 0;
+  }
+
+  .participant-picker .participant-add-button {
+    flex: 0 0 auto;
+    padding: 0 14px;
+  }
+
+  .participant-row {
+    flex-wrap: wrap;
+    padding: 10px;
+  }
+
+  .participant-info {
+    flex: 1 1 100%;
+    max-width: 100%;
+  }
+
+  .participant-row .participant-registration {
+    flex: 1 1 auto;
+  }
+}
+
+/* =========================
+   회원 상세 - 진도 · 특이사항 통합
+========================= */
+
+.progress-base-box {
+  padding: 16px;
+  border: 1px solid #e1e7f2;
+  border-radius: 12px;
+  background: #f8faff;
+}
+
+.progress-base-head {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin-bottom: 10px;
+}
+
+.progress-base-head h3 {
+  margin: 0;
+  color: #202124;
+  font-size: 15px;
+}
+
+.progress-base-head span {
+  color: #80868f;
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.progress-base-box textarea,
+.progress-add-box textarea,
+.progress-item textarea {
+  width: 100%;
+  min-height: 80px;
+  padding: 12px 13px;
+  border: 1px solid #dcdfe4;
+  border-radius: 8px;
+  background: #fff;
+  font: inherit;
+  font-size: 14px;
+  line-height: 1.5;
+  outline: none;
+  resize: vertical;
+}
+
+.progress-base-box textarea:focus,
+.progress-add-box textarea:focus,
+.progress-item textarea:focus {
+  border-color: #555;
+}
+
+.progress-base-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.progress-saved-hint {
+  color: #237a48;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.progress-add-box {
+  margin-top: 14px;
+  padding: 16px;
+  border: 1px solid #e4e8ee;
+  border-radius: 12px;
+  background: #fff;
+}
+
+.progress-add-grid {
+  display: grid;
+  grid-template-columns: 170px minmax(0, 1fr);
+  gap: 12px;
+}
+
+.progress-add-grid label {
+  display: block;
+  margin-bottom: 6px;
+  color: #555;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.progress-add-grid input {
+  width: 100%;
+  padding: 11px 12px;
+  border: 1px solid #dcdfe4;
+  border-radius: 8px;
+  font: inherit;
+  font-size: 14px;
+}
+
+.progress-add-actions {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 10px;
+}
+
+.progress-notice {
+  margin-top: 14px;
+  padding: 13px 15px;
+  border: 1px solid #f0dda6;
+  border-radius: 10px;
+  background: #fff9e8;
+  color: #7a5b06;
+  font-size: 12.5px;
+  line-height: 1.55;
+}
+
+.progress-notice code {
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: #fff2cc;
+  font-size: 12px;
+}
+
+.progress-timeline {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 16px;
+}
+
+.progress-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 14px;
+  border: 1px solid #e5e8ee;
+  border-radius: 12px;
+  background: #fff;
+}
+
+.progress-item.is-note {
+  border-color: #d8ecdf;
+  background: #fbfefc;
+}
+
+.progress-item-date {
+  display: flex;
+  flex: 0 0 78px;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.progress-item-date strong {
+  color: #202124;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+
+.progress-item-date span {
+  color: #9aa0a8;
+  font-size: 11px;
+}
+
+.progress-item-body {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.progress-item-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px 7px;
+  color: #737982;
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.progress-kind {
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.progress-kind.lesson {
+  background: #e8f0ff;
+  color: #355bb5;
+}
+
+.progress-kind.note {
+  background: #e6f6ec;
+  color: #237a48;
+}
+
+.progress-item-content {
+  margin: 0;
+  color: #2c3037;
+  font-size: 14px;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.progress-item-actions {
+  display: flex;
+  flex: 0 0 auto;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.progress-item-actions .lesson-action {
+  padding: 5px 9px;
+}
+
+.progress-item-actions .progress-delete {
+  border-color: #f0c9c4;
+  background: #fff5f4;
+  color: #c9453b;
+}
+
+.progress-edit-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+  margin-top: 4px;
+}
+
+.progress-empty {
+  padding: 20px 14px;
+  border: 1px dashed #d5dae0;
+  border-radius: 10px;
+  background: #fafbfc;
+  color: #7b818a;
+  font-size: 13px;
+  text-align: center;
+}
+
+@media (max-width: 768px) {
+  .progress-add-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .progress-item {
+    flex-wrap: wrap;
+    padding: 12px;
+  }
+
+  .progress-item-date {
+    flex: 1 1 100%;
+    flex-direction: row;
+    align-items: baseline;
+    gap: 8px;
+  }
+
+  .progress-item-actions {
+    flex: 1 1 100%;
+    flex-direction: row;
+    justify-content: flex-end;
+  }
+}
+
+.lesson-history-count {
+  color: #888;
+  font-size: 14px;
+}
+
+.progress-save-button {
+  padding: 7px 14px;
+  border-radius: 7px;
+  font-size: 12px;
+}
+
+.lesson-type-auto {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 12px 13px;
+  border: 1px solid #cfd9f2;
+  border-radius: 8px;
+  background: #eef3ff;
+  color: #355bb5;
+  font-weight: 700;
+}
+
+.lesson-type-auto span {
+  color: #6a7fc0;
+  font-size: 11px;
+  font-weight: 600;
 }
