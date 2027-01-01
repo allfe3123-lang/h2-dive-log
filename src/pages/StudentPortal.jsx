@@ -16,6 +16,8 @@ import {
   EXIT_BEFORE_END_MINUTES,
   KEY_RETURN_NOTE,
   getPoolSchedule,
+  isOpenSchedule,
+  poolSessionChoices,
   sessionExitTime,
   sessionKeyOf,
   shiftTimeText,
@@ -222,7 +224,7 @@ function StudentPortal({ onExit }) {
     registration_id: '',
     memo: '',
   })
-  // 희망 부(세션) 선택 · 시작 시간과 다른 시간에 입장할지('regular' | 'late') · 입장 시간
+  // 희망 수업 시간(부제 = 부, 상시 = 시작 시간) · 시작 시간과 다른 시간에 입장할지('regular' | 'late') · 입장 시간
   const [selectedSessionKey, setSelectedSessionKey] = useState('')
   const [entryOption, setEntryOption] = useState('regular')
   const [entryTime, setEntryTime] = useState('')
@@ -1563,10 +1565,23 @@ function StudentPortal({ onExit }) {
     }))
   }, [dayBusyRanges])
 
-  // 선택한 풀장의 운영 부(세션) 목록 — src/utils/poolSchedules.js 에서 관리
+  // 선택한 풀장의 운영 시간표 — src/utils/poolSchedules.js 에서 관리
+  //   날짜를 함께 넘겨서 평일 / 주말·공휴일 시간표를 자동으로 고릅니다.
   const poolSchedule = useMemo(
-    () => getPoolSchedule(lessonForm.location),
-    [lessonForm.location]
+    () => getPoolSchedule(lessonForm.location, lessonForm.date),
+    [lessonForm.location, lessonForm.date]
+  )
+
+  // 상시 풀장(mode: 'open')인지 — true 면 옵션 문구가 '08:00~11:00'(시간만), false 면 '1부 08:00~11:00'(부 이름 + 시간).
+  //   드롭다운(<select>)은 부제·상시 모두 같고, 체크박스(다른 시간 입장)만 부제 풀장에서만 보입니다.
+  const isOpenPool = isOpenSchedule(poolSchedule)
+
+  // 지금 시간표에서 고를 수 있는 시간 목록 (부제·상시 모두 드롭다운 옵션으로 씁니다)
+  //   · 부제(mode: 'sessions') → 운영 부(세션) 목록
+  //   · 상시(mode: 'open')     → 운영시간 안의 시작 시간 슬롯 목록
+  const sessionChoices = useMemo(
+    () => poolSessionChoices(poolSchedule),
+    [poolSchedule]
   )
 
   // 화면에 보여줄 풀장 이름 (예: '시흥 파라다이브', '용인 딥스테이션', 직접입력 풀장명)
@@ -1580,16 +1595,44 @@ function StudentPortal({ onExit }) {
     return poolSchedule.label || lessonForm.location
   }, [lessonForm.location, lessonForm.customLocation, poolSchedule])
 
-  // 지금 고른 부(세션)
+  // 지금 고른 수업 시간대 (부제 = 부, 상시 = 시작 시간)
   const selectedSession = useMemo(() => {
     if (!selectedSessionKey) return null
 
     return (
-      poolSchedule.sessions.find(
+      sessionChoices.find(
         (session) => sessionKeyOf(session) === selectedSessionKey
       ) || null
     )
-  }, [poolSchedule, selectedSessionKey])
+  }, [sessionChoices, selectedSessionKey])
+
+  // 날짜를 바꿀 때: 바뀐 날짜의 시간표에 지금 고른 시간이 없거나 시간이 다르면 선택을 비웁니다.
+  //   (예: 시흥 평일 2부 10:00~13:00 → 주말·공휴일에는 2부 11:00~14:00 라 그대로 둘 수 없어요)
+  //   (예: 성남 평일 상시(open) → 주말 부제(sessions)로 바뀌면 선택 초기화)
+  function applyDateChange(nextDate) {
+    setLessonForm((prev) => ({ ...prev, date: nextDate }))
+
+    if (!selectedSessionKey || !selectedSession) return
+
+    const nextSchedule = getPoolSchedule(lessonForm.location, nextDate)
+    const sameSession = poolSessionChoices(nextSchedule).find(
+      (session) => sessionKeyOf(session) === selectedSessionKey
+    )
+
+    if (
+      sameSession &&
+      sameSession.start === selectedSession.start &&
+      sameSession.end === selectedSession.end
+    ) {
+      return
+    }
+
+    setSelectedSessionKey('')
+    setEntryOption('regular')
+    setEntryTime('')
+    setFormError('')
+    setFormNotice('')
+  }
 
   // 지금 고른 부의 실제 출수 시각 (키 반납 30분 전)
   const selectedSessionExit = useMemo(
@@ -1650,23 +1693,26 @@ function StudentPortal({ onExit }) {
     }
   }, [selectedSession, effectiveLessonRange, effectiveStartTime])
 
-  // 부(세션)별 마감 여부 — 다른 강습·코칭반 시간과 조금이라도 겹치면 마감
-  //   · 다른 수업의 실제 출수 시각(종료 30분 전)과 겹치는지로 판단
+  // 시간별 마감 여부 — 다른 강습·코칭반 시간과 조금이라도 겹치면 마감
+  //   · 부제(sessions): 다른 수업의 실제 출수 시각(종료 30분 전)과 겹치는지로 판단
+  //   · 상시(open)   : 시작 시간과 [시작, 시작+수업시간) 구간이 겹치는지로 판단
   const sessionBlockedMap = useMemo(() => {
     const map = {}
 
     if (!dayBusyRanges.length) return map
 
-    for (const session of poolSchedule.sessions) {
+    for (const session of sessionChoices) {
       const start = timeToMinutes(session.start)
       const end = timeToMinutes(session.end)
 
       if (start == null || end == null) continue
 
-      const exit = end - EXIT_BEFORE_END_MINUTES
+      const spanEnd = isOpenPool ? end : end - EXIT_BEFORE_END_MINUTES
+
+      if (spanEnd <= start) continue
 
       const hit = dayBusyRanges.find(
-        (range) => start < range.end && exit > range.start
+        (range) => start < range.end && spanEnd > range.start
       )
 
       if (hit) {
@@ -1678,7 +1724,34 @@ function StudentPortal({ onExit }) {
     }
 
     return map
-  }, [dayBusyRanges, poolSchedule])
+  }, [dayBusyRanges, sessionChoices, isOpenPool])
+
+  // 지금 마감된 시간대들 (드롭다운 옵션의 '· 마감' 과 같은 목록 — 부제·상시 공통)
+  const blockedChoices = useMemo(
+    () =>
+      sessionChoices.filter(
+        (session) => sessionBlockedMap[sessionKeyOf(session)]
+      ),
+    [sessionChoices, sessionBlockedMap]
+  )
+
+  // 날짜·풀장을 바꿔 시간표가 바뀌었거나(부제 ↔ 상시 포함),
+  // 고른 시간이 시간표에서 사라졌거나 마감되면 선택을 안전하게 비웁니다.
+  useEffect(() => {
+    if (!selectedSessionKey) return
+
+    const stillExists = sessionChoices.some(
+      (session) => sessionKeyOf(session) === selectedSessionKey
+    )
+
+    if (stillExists && !sessionBlockedMap[selectedSessionKey]) return
+
+    setSelectedSessionKey('')
+    setEntryOption('regular')
+    setEntryTime('')
+    setFormError('')
+    setFormNotice('')
+  }, [selectedSessionKey, sessionChoices, sessionBlockedMap])
 
   // 지금 고른 입장 시간이 다른 수업과 겹치는지 (실제 물을 쓰는 시간 기준)
   const selectedTimeBlocked = useMemo(() => {
@@ -1733,12 +1806,20 @@ function StudentPortal({ onExit }) {
     return `${selectedSession.name} 실제 출수 ${selectedSessionExit} 기준, 이용 시간 ${formatDurationKo(exit - entry)}이에요.`
   }, [selectedSession, selectedSessionExit, entryOption, entryTime, entryTimeError])
 
-  function handleSelectSession(session) {
-    setSelectedSessionKey(sessionKeyOf(session))
+  // 수업 시간 드롭다운(부제·상시 공통)에서 시간대를 고를 때
+  function handleSelectSessionKey(key) {
+    setSelectedSessionKey(key)
     setEntryOption('regular')
     setEntryTime('')
     setFormError('')
     setFormNotice('')
+  }
+
+  // 드롭다운 옵션 문구 — 부제는 '1부 08:00~11:00', 상시는 '08:00~11:00' (마감이면 ' · 마감')
+  function sessionChoiceLabel(session, blocked = false) {
+    const range = `${session.start}~${session.end}`
+    const base = isOpenPool ? range : `${session.name} ${range}`
+    return blocked ? `${base} · 마감` : base
   }
 
   function handleSelectEntryOption(option) {
@@ -1910,7 +1991,7 @@ function StudentPortal({ onExit }) {
       return
     }
 
-    setLessonForm((prev) => ({ ...prev, date: dateString }))
+    applyDateChange(dateString)
     // 강습 신청 폼은 '내 수업' 탭에 있습니다 → 탭을 바꾸고 폼으로 스크롤
     setActiveTab('lessons')
     setScrollTarget('student-request-form')
@@ -2116,7 +2197,7 @@ function StudentPortal({ onExit }) {
     }
 
     if (!selectedSession) {
-      setFormError('운영 부(시간대)를 선택해주세요.')
+      setFormError('수업 시간을 선택해주세요.')
       return
     }
 
@@ -2950,12 +3031,7 @@ function StudentPortal({ onExit }) {
                         type="date"
                         value={lessonForm.date}
                         min={todayString || undefined}
-                        onChange={(e) =>
-                          setLessonForm((prev) => ({
-                            ...prev,
-                            date: e.target.value,
-                          }))
-                        }
+                        onChange={(e) => applyDateChange(e.target.value)}
                       />
                     </label>
 
@@ -2998,56 +3074,50 @@ function StudentPortal({ onExit }) {
 
                     <div className="student-field student-field-full student-session-field">
                       <span>
-                        운영 부(시간대) <em>*</em>
+                        수업 시간 <em>*</em>
                       </span>
 
                       {lessonForm.location ? (
                         <>
-                          <div
-                            className="student-session-grid"
-                            role="group"
-                            aria-label={`${poolDisplayName} 운영 부`}
+                          <select
+                            className="student-session-select"
+                            aria-label={`${poolDisplayName} 수업 시간`}
+                            value={selectedSessionKey}
+                            onChange={(e) =>
+                              handleSelectSessionKey(e.target.value)
+                            }
                           >
-                            {poolSchedule.sessions.map((session) => {
+                            <option value="">시간대 선택</option>
+                            {sessionChoices.map((session) => {
                               const key = sessionKeyOf(session)
-                              const blocked = sessionBlockedMap[key]
-                              const selected = selectedSessionKey === key
+                              const blocked = Boolean(sessionBlockedMap[key])
 
                               return (
-                                <button
+                                <option
                                   key={key}
-                                  type="button"
-                                  className={`student-session-button${
-                                    selected ? ' selected' : ''
-                                  }${blocked ? ' is-blocked' : ''}`}
-                                  disabled={Boolean(blocked)}
-                                  aria-pressed={selected}
-                                  title={
-                                    blocked
-                                      ? `이미 ${blocked.rangeText} 다른 수업이 있어 선택할 수 없어요.`
-                                      : undefined
-                                  }
-                                  onClick={() => handleSelectSession(session)}
+                                  value={key}
+                                  disabled={blocked}
                                 >
-                                  <strong className="student-session-name">
-                                    {session.name}
-                                  </strong>
-                                  <span className="student-session-time">
-                                    {session.start}~{session.end}
-                                  </span>
-                                  {blocked && (
-                                    <em className="student-session-badge">
-                                      마감
-                                    </em>
-                                  )}
-                                </button>
+                                  {sessionChoiceLabel(session, blocked)}
+                                </option>
                               )
                             })}
-                          </div>
+                          </select>
 
                           {poolSchedule.note && (
                             <span className="student-session-note">
                               {poolSchedule.note}
+                            </span>
+                          )}
+
+                          {blockedChoices.length > 0 && (
+                            <span className="student-session-blocked-note">
+                              ⛔ 마감:{' '}
+                              {blockedChoices
+                                .map((session) =>
+                                  sessionChoiceLabel(session)
+                                )
+                                .join(' · ')}
                             </span>
                           )}
 
@@ -3066,36 +3136,39 @@ function StudentPortal({ onExit }) {
                           </span>
 
                           <span className="student-field-hint">
-                            다른 수업과 겹치는 부는 회색 마감으로 표시돼요.
+                            다른 수업과 겹치는 시간대는 마감으로 표시돼요.
                           </span>
                         </>
                       ) : (
                         <span className="student-field-hint">
-                          풀장을 먼저 선택하면 운영 부(시간대) 버튼이 나와요.
+                          풀장을 먼저 선택하면 수업 시간대가 나와요.
                         </span>
                       )}
                     </div>
 
                     {selectedSession && (
                       <div className="student-entry-options student-field-full">
-                        <label className="student-entry-check">
-                          <input
-                            type="checkbox"
-                            checked={entryOption === 'late'}
-                            onChange={(e) => {
-                              if (e.target.checked) {
-                                handleSelectEntryOption('late')
-                              } else {
-                                setEntryOption('regular')
-                                setEntryTime('')
-                                setFormError('')
-                              }
-                            }}
-                          />
-                          <span>시작 시간과 다른 시간에 입장할게요</span>
-                        </label>
+                        {/* 상시 풀장(open)은 드롭다운에서 시작 시간을 직접 고르므로 체크박스를 숨깁니다. (부제 풀장에서만 표시) */}
+                        {!isOpenPool && (
+                          <label className="student-entry-check">
+                            <input
+                              type="checkbox"
+                              checked={entryOption === 'late'}
+                              onChange={(e) => {
+                                if (e.target.checked) {
+                                  handleSelectEntryOption('late')
+                                } else {
+                                  setEntryOption('regular')
+                                  setEntryTime('')
+                                  setFormError('')
+                                }
+                              }}
+                            />
+                            <span>시작 시간과 다른 시간에 입장할게요</span>
+                          </label>
+                        )}
 
-                        {entryOption === 'late' && (
+                        {!isOpenPool && entryOption === 'late' && (
                           <div className="student-entry-row">
                             <label className="student-field">
                               <span>입장 시간</span>

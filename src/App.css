@@ -5010,87 +5010,17 @@ button.quick-link-card {
   line-height: 1.45;
 }
 
-.student-session-grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 8px;
-}
-
-.student-session-button {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 2px;
-  min-width: 0;
-  padding: 10px 4px;
-  border: 1px solid #d4dbe6;
-  border-radius: 10px;
-  background: #fff;
-  color: #2f3542;
-  line-height: 1.25;
-  cursor: pointer;
-  box-sizing: border-box;
-}
-
-.student-session-button:hover:not(:disabled) {
-  border-color: #4a78df;
-  background: #f2f7ff;
-}
-
-.student-session-button.selected {
-  border-color: #3f6edb;
-  background: #3f6edb;
-  color: #fff;
-}
-
-.student-session-button.selected .student-session-time {
-  color: #e4ecff;
-}
-
-.student-session-button.is-blocked,
-.student-session-button:disabled {
-  border-color: #e1e4e8;
-  background: #efefef;
-  color: #9aa1ab;
-  cursor: not-allowed;
-  opacity: 1;
-}
-
-.student-session-name {
-  font-size: 13.5px;
-  font-weight: 800;
-}
-
-.student-session-time {
-  color: #667085;
-  font-size: 12px;
-  font-weight: 600;
-}
-
-.student-session-button.is-blocked .student-session-name,
-.student-session-button.is-blocked .student-session-time {
-  text-decoration: line-through;
-}
-
-.student-session-badge {
-  position: absolute;
-  top: -7px;
-  right: -3px;
-  padding: 1px 5px;
-  border-radius: 6px;
-  background: #c2c8d0;
-  color: #fff;
-  font-size: 9.5px;
-  font-style: normal;
-  font-weight: 800;
-  line-height: 1.4;
-  text-decoration: none;
-}
-
 .student-session-note {
   color: #7a5314;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.45;
+  word-break: keep-all;
+}
+
+/* 부제·상시 공통: 마감된 시간대 안내 (드롭다운 옵션의 '· 마감' 과 같은 목록) */
+.student-field > .student-session-blocked-note {
+  color: #c34e46;
   font-size: 12px;
   font-weight: 600;
   line-height: 1.45;
