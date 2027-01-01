@@ -6028,6 +6028,46 @@ button.quick-link-card {
   margin: 0 0 14px;
 }
 
+/* 추천인 코드 등록 기한 안내 (사이트 가입 후 3일 이내) */
+.referral-window-notice {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-top: 14px;
+  padding: 11px 13px;
+  border: 1px solid #cfe0ff;
+  border-radius: 11px;
+  background: #f1f6ff;
+  color: #2c5bc4;
+  font-size: 13px;
+  line-height: 1.5;
+  word-break: keep-all;
+}
+
+.referral-window-notice strong {
+  font-weight: 800;
+}
+
+.referral-window-notice span {
+  color: #4a6186;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.referral-window-notice.expired {
+  border-color: #f3c9c5;
+  background: #fff2f1;
+  color: #b23a32;
+}
+
+.referral-window-notice.expired span {
+  color: #8c5852;
+}
+
+.referral-form .referral-window-notice {
+  margin-top: 0;
+}
+
 .referral-code-card {
   padding: 16px 18px;
   border: 1px solid #dbe6fb;

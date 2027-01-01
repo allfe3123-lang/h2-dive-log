@@ -11,6 +11,8 @@ import {
   REFERRAL_REWARD_LABEL,
   REFERRAL_STATUS_LABEL,
   dateTimeLabel,
+  formatRemainingTime,
+  referralSignupDeadline,
 } from '../utils/referral'
 import {
   ETC_POOL_KEY,
@@ -253,6 +255,8 @@ function StudentPortal({ onExit }) {
   const [referralError, setReferralError] = useState('')
   const [referralNotice, setReferralNotice] = useState('')
   const [codeCopied, setCodeCopied] = useState(false)
+  // 추천인 코드 등록 기한(가입 후 3일) 남은 시간을 다시 계산하기 위한 시계
+  const [referralClock, setReferralClock] = useState(() => Date.now())
 
   const [payoutType, setPayoutType] = useState('')
   const [payoutBank, setPayoutBank] = useState('')
@@ -279,6 +283,19 @@ function StudentPortal({ onExit }) {
   // =========================
   const [activeTab, setActiveTab] = useState('calendar')
   const [scrollTarget, setScrollTarget] = useState(null)
+
+  // =========================
+  // 추천인 코드 등록 기한 — 사이트 가입(auth 계정 생성) 후 3일(72시간) 이내
+  //   · 기준: authUser.created_at (회원 등록일이 아니라 사이트 가입 시각)
+  //   · 강사 미리보기는 실제 신청이 막혀 있으므로 기한 안내/잠금을 띄우지 않습니다.
+  // =========================
+  const referralDeadline = isAdminPreview
+    ? null
+    : referralSignupDeadline(authUser?.created_at)
+  const referralDeadlineMs = referralDeadline ? referralDeadline.getTime() : null
+  const referralNowMs = referralClock
+  const referralExpired =
+    referralDeadlineMs !== null && referralNowMs > referralDeadlineMs
 
   // =========================
   // 수강생 사이트 내 알림 (🔔)
@@ -594,6 +611,14 @@ function StudentPortal({ onExit }) {
     }
   }, [portal, loadReferral, isAdminPreview])
 
+  // 추천인 탭을 보고 있는 동안 30초마다 남은 시간을 다시 계산 (기한이 지나면 화면도 바로 잠금)
+  useEffect(() => {
+    if (activeTab !== 'referral' || referralDeadlineMs === null) return undefined
+
+    const timer = window.setInterval(() => setReferralClock(Date.now()), 30000)
+    return () => window.clearInterval(timer)
+  }, [activeTab, referralDeadlineMs])
+
   // =========================
   // 강사(is_admin) 전용 — 수강생 화면 미리보기 (읽기 전용)
   //   - admin_list_preview_members(): 회원 목록(연락처는 마스킹 · 트레이닝 더미는 맨 아래)
@@ -903,6 +928,7 @@ function StudentPortal({ onExit }) {
     function refreshOnReturn() {
       if (document.visibilityState === 'hidden') return
 
+      setReferralClock(Date.now())
       loadNotifications({ silent: true })
       loadSchedule(calendarDate, { silent: true })
 
@@ -935,6 +961,9 @@ function StudentPortal({ onExit }) {
     setActiveTab(tab)
     setScrollTarget(null)
     window.scrollTo({ top: 0 })
+
+    // 추천인 탭을 열 때 기한(가입 후 3일) 남은 시간을 최신 시각으로 다시 계산
+    if (tab === 'referral') setReferralClock(Date.now())
 
     // 탭을 열 때마다 최신 DB 상태를 다시 불러옵니다.
     if (tab === 'calendar') {
@@ -1407,6 +1436,11 @@ function StudentPortal({ onExit }) {
 
     setRefFormError('')
     setReferralNotice('')
+
+    if (referralExpired) {
+      setRefFormError('가입 후 3일이 지나 추천인 코드를 등록할 수 없어요.')
+      return
+    }
 
     const code = refForm.code.trim()
     const name = refForm.name.trim()
@@ -3453,6 +3487,9 @@ function StudentPortal({ onExit }) {
                 <div className="referral-conditions">
                   <span className="referral-condition-chip">각 10,000원</span>
                   <span className="referral-condition-chip">
+                    가입 후 3일 이내 등록
+                  </span>
+                  <span className="referral-condition-chip">
                     상품권 · 페이백 택 1
                   </span>
                   <span className="referral-condition-chip">
@@ -3698,13 +3735,43 @@ function StudentPortal({ onExit }) {
                       </div>
                     )}
 
-                    {/* 추천인 코드 등록 / 혜택 신청 */}
-                    {!activeReferralClaim && (
+                    {/* 추천인 코드 등록 / 혜택 신청 — 사이트 가입 후 3일(72시간) 이내에만 등록 가능 */}
+                    {!activeReferralClaim && referralExpired && (
+                      <div
+                        className="referral-window-notice expired"
+                        role="status"
+                      >
+                        <strong>
+                          가입 후 3일이 지나 추천인 코드를 등록할 수 없어요.
+                        </strong>
+                        <span>
+                          가입 후 3일 이내에만 등록할 수 있어요.
+                          {referralDeadline
+                            ? ` 등록 기한: ${formatKstDateTime(referralDeadline)}까지`
+                            : ''}
+                        </span>
+                      </div>
+                    )}
+
+                    {!activeReferralClaim && !referralExpired && (
                       <form className="referral-form" onSubmit={handleReferralSubmit}>
                         <div className="referral-subhead">
                           <strong>추천인 코드 입력하고 혜택 받기</strong>
                           <span>친구에게 받은 코드를 넣어주세요</span>
                         </div>
+
+                        {referralDeadline && (
+                          <div className="referral-window-notice" role="status">
+                            <strong>
+                              가입 후 3일 이내에만 등록할 수 있어요.
+                            </strong>
+                            <span>
+                              {`등록 기한: ${formatKstDateTime(referralDeadline)}까지 · 남은 시간 ${formatRemainingTime(
+                                referralDeadlineMs - referralNowMs
+                              )}`}
+                            </span>
+                          </div>
+                        )}
 
                         <div className="student-form-grid">
                           <label className="student-field student-field-full">
