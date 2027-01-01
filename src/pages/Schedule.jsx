@@ -5,6 +5,7 @@ import { getKstDateString, getKstMonthDate } from '../utils/kst'
 import {
   DEFAULT_COACHING_CAPACITY,
   coachingCapacityOf,
+  isCoachingLesson,
   isTrainingMemberName,
 } from '../utils/coaching'
 import {
@@ -48,10 +49,6 @@ const COACHING_END_TIMES = [
 ]
 
 const COACHING_WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토']
-
-function isCoachingLesson(lesson) {
-  return !!lesson && (lesson.is_coaching === true || lesson.lesson_type === '코칭반')
-}
 
 // 강사 개인 훈련용 더미 회원(이름에 '트레이닝' 포함, 예: '트레이닝')인지 판별합니다.
 // 수강생 공개 달력에서는 서버(SQL)가 이 회원의 일정을 숨기고, 강사 달력에서는
@@ -2028,7 +2025,7 @@ const coachingLessonsForRoster = lessons
   return (
     <div
       key={lesson.group_id || lesson.id}
-      className="mobile-lesson-card"
+      className={`mobile-lesson-card${coachingLesson ? ' is-coaching' : ''}`}
     >
       <div className="mobile-lesson-card-top">
         <div>
@@ -2040,7 +2037,7 @@ const coachingLessonsForRoster = lessons
           </strong>
 
           {coachingLesson && (
-            <span className="mobile-group-badge">
+            <span className="mobile-group-badge coaching">
               코칭반 {coachingRequestsForLesson.length}명 / 정원{' '}
               {coachingCapacityOf(lesson)}명 (강사 제외)
             </span>
@@ -2378,7 +2375,12 @@ const coachingLessonsForRoster = lessons
               <tbody>
                 {visibleLessons.map(
                   (lesson) => (
-                    <tr key={lesson.id}>
+                    <tr
+                      key={lesson.id}
+                      className={
+                        isCoachingLesson(lesson) ? 'coaching-row' : undefined
+                      }
+                    >
                       <td>
                         {
                           lesson.lesson_date
@@ -2397,11 +2399,11 @@ const coachingLessonsForRoster = lessons
                       </td>
 
                       <td>
-                        <strong>
-                          {isCoachingLesson(lesson)
-                            ? '코칭반'
-                            : lesson.members?.name || '-'}
-                        </strong>
+                        {isCoachingLesson(lesson) ? (
+                          <span className="coaching-badge">코칭반</span>
+                        ) : (
+                          <strong>{lesson.members?.name || '-'}</strong>
+                        )}
                       </td>
 
                       <td>

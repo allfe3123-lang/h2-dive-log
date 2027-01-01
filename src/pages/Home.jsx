@@ -6,6 +6,7 @@ import {
   getKstDateString,
   weekdayOf,
 } from '../utils/kst'
+import { isCoachingLesson } from '../utils/coaching'
 async function handleFullBackup() {
   try {
     const tables = [
@@ -448,8 +449,14 @@ function Home({ members, setPage, pendingRequestCount = 0 }) {
               </thead>
 
               <tbody>
-                {todayLessons.map((lesson) => (
-                  <tr key={lesson.id}>
+                {todayLessons.map((lesson) => {
+                  const coachingLesson = isCoachingLesson(lesson)
+
+                  return (
+                  <tr
+                    key={lesson.id}
+                    className={coachingLesson ? 'coaching-row' : undefined}
+                  >
                     <td>
   <strong className="home-lesson-time">
     {formatTime(lesson.start_time)}
@@ -459,24 +466,34 @@ function Home({ members, setPage, pendingRequestCount = 0 }) {
 </td>
 
                     <td>
-  <button
-    type="button"
-    className="member-link"
-    onClick={() => {
-      localStorage.setItem(
-        'openMemberId',
-        String(lesson.member_id)
-      )
+  {coachingLesson ? (
+    <span>-</span>
+  ) : (
+    <button
+      type="button"
+      className="member-link"
+      onClick={() => {
+        localStorage.setItem(
+          'openMemberId',
+          String(lesson.member_id)
+        )
 
-      setPage('members')
-    }}
-  >
-    {lesson.members?.name || '-'}
-  </button>
+        setPage('members')
+      }}
+    >
+      {lesson.members?.name || '-'}
+    </button>
+  )}
 </td>
 
                     <td>
-                      {lesson.lesson_type || '-'}
+                      {coachingLesson ? (
+                        <span className="coaching-badge">
+                          {lesson.lesson_type || '코칭반'}
+                        </span>
+                      ) : (
+                        lesson.lesson_type || '-'
+                      )}
                     </td>
 
                     <td>
@@ -505,7 +522,8 @@ function Home({ members, setPage, pendingRequestCount = 0 }) {
                       {getPreviousMemo(lesson)}
                     </td>
                   </tr>
-                ))}
+                  )
+                })}
               </tbody>
             </table>
           </div>

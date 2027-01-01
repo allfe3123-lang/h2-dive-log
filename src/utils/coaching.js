@@ -6,6 +6,13 @@
 
 export const DEFAULT_COACHING_CAPACITY = 4
 
+// 코칭반 일정인지 판별
+//   · 수강생 달력의 joinable 과 같은 기준인 DB 컬럼 lessons.is_coaching 을 먼저 봅니다.
+//   · 예전 데이터 호환을 위해 lesson_type 이 '코칭반' 인 일정도 코칭반으로 봅니다.
+export function isCoachingLesson(lesson) {
+  return !!lesson && (lesson.is_coaching === true || lesson.lesson_type === '코칭반')
+}
+
 // 강사 개인 훈련용 더미 회원(이름에 '트레이닝' 포함, 예: '트레이닝')인지 판별
 export function isTrainingMemberName(name) {
   return String(name || '')

@@ -925,6 +925,13 @@ input {
   white-space: nowrap;
 }
 
+/* 코칭반 — 수강생 달력과 같은 청록 톤 (왼쪽 선 없이 배경·글자색만).
+   출석·취소·결석·트레이닝 상태 색이 우선하도록 상태 규칙보다 먼저 둡니다. */
+.cal-event.coaching {
+  background: #e4f7f1;
+  color: #0f766e;
+}
+
 .cal-event.attended {
   background: #e9f7ef;
   color: #237a48;
@@ -939,11 +946,6 @@ input {
 .cal-event.absent {
   background: #fff0ef;
   color: #bd433b;
-}
-
-.cal-event.coaching {
-  background: #e7f1ff;
-  color: #2f5fa8;
 }
 
 /* 강사 개인 훈련(더미 회원 '트레이닝') 일정 — 수강생 달력에서는 숨겨짐 */
@@ -3016,6 +3018,12 @@ button {
     border-radius: 12px;
   }
 
+  /* 코칭반 카드 — 왼쪽 선 없이 은은한 청록 배경만 */
+  .mobile-lesson-card.is-coaching {
+    background: #f4fbf8;
+    border-color: #c7ebe1;
+  }
+
   .mobile-lesson-card-top {
     display: flex;
     align-items: center;
@@ -3279,6 +3287,13 @@ button {
   color: #5575b7;
   font-size: 10px;
   font-weight: 600;
+}
+
+/* 코칭반 모바일 카드 배지 — 수강생 달력과 같은 청록 톤 */
+.mobile-group-badge.coaching {
+  background: #dcf5ee;
+  color: #0f766e;
+  font-weight: 700;
 }
 
 .mobile-single-member {
@@ -3924,8 +3939,8 @@ button.quick-link-card {
 }
 
 .schedule-event.coaching-event {
-  background: #e7f1ff;
-  color: #2f5fa8;
+  background: #e4f7f1;
+  color: #0f766e;
 }
 
 .coaching-roster-list {
@@ -7931,4 +7946,30 @@ button.quick-link-card {
     padding: 8px 8px;
     font-size: 11px;
   }
+}
+
+/* =========================
+   강사용 코칭반 색상 구분 (v8)
+   — 수강생 달력과 같은 청록 톤 · 왼쪽 선 없이 배경·글자색만
+========================= */
+
+/* 스케줄 표 · 홈 오늘의 수업의 코칭반 배지 */
+.coaching-badge {
+  display: inline-block;
+
+  padding: 4px 9px;
+
+  border-radius: 999px;
+  background: #e4f7f1;
+  color: #0f766e;
+
+  font-size: 12px;
+  font-weight: 800;
+  line-height: 1.3;
+  white-space: nowrap;
+}
+
+/* 코칭반 행은 은은한 청록 배경 (hover 시에는 기본 hover 색이 우선) */
+.member-table tr.coaching-row {
+  background: #f4fbf8;
 }
