@@ -12,25 +12,24 @@ import {
   REFERRAL_STATUS_LABEL,
   dateTimeLabel,
 } from '../utils/referral'
+import {
+  EXIT_BEFORE_END_MINUTES,
+  KEY_RETURN_NOTE,
+  getPoolSchedule,
+  sessionExitTime,
+  sessionKeyOf,
+  shiftTimeText,
+} from '../utils/poolSchedules'
+import {
+  DEFAULT_COACHING_CAPACITY,
+  coachingCapacityOf,
+} from '../utils/coaching'
 
-const POOL_LOCATIONS = ['시흥', '용인', '일산', '잠실', '성남', '가평', '부천']
+const POOL_LOCATIONS = ['시흥', '용인', '오산', '일산', '잠실', '성남', '가평', '부천']
 
-const TIME_SLOTS = [
-  '07:00', '07:30',
-  '08:00', '08:30',
-  '09:00', '09:30',
-  '10:00', '10:30',
-  '11:00', '11:30',
-  '12:00', '12:30',
-  '13:00', '13:30',
-  '14:00', '14:30',
-  '15:00', '15:30',
-  '16:00', '16:30',
-  '17:00', '17:30',
-  '18:00', '18:30',
-  '19:00', '19:30',
-  '20:00',
-]
+// 희망 시간 선택 시 기본으로 잡는 강습 길이
+//   (강사 승인 폼의 기본 종료시간 계산과 동일: 시작 + 3시간)
+const LESSON_DEFAULT_MINUTES = 180
 
 const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토']
 
@@ -101,6 +100,41 @@ function pad(value) {
 function timeText(time) {
   if (!time) return ''
   return String(time).slice(0, 5)
+}
+
+// "10:00" / "10:00:00" → 600(분) · 값이 없으면 null
+function timeToMinutes(value) {
+  if (!value) return null
+
+  const parts = String(value).slice(0, 5).split(':')
+  const hour = Number(parts[0])
+  const minute = Number(parts[1])
+
+  if (Number.isNaN(hour) || Number.isNaN(minute)) return null
+
+  return hour * 60 + minute
+}
+
+// 600(분) → "10:00" (하루를 넘어가면 24시간으로 돌립니다)
+function minutesToTime(totalMinutes) {
+  const minutes = ((totalMinutes % 1440) + 1440) % 1440
+  return `${pad(Math.floor(minutes / 60))}:${pad(minutes % 60)}`
+}
+
+// 줄어드는 이용 시간 문구: 60 → "1시간", 90 → "1시간 30분", 30 → "30분"
+function formatDurationKo(totalMinutes) {
+  const minutes = Math.max(0, Math.round(Number(totalMinutes) || 0))
+  const hours = Math.floor(minutes / 60)
+  const rest = minutes % 60
+
+  if (hours > 0 && rest > 0) return `${hours}시간 ${rest}분`
+  if (hours > 0) return `${hours}시간`
+  return `${rest}분`
+}
+
+// 코칭반 일정(참여 신청 가능한 일정)인지
+function isCoachingItem(item) {
+  return Boolean(item && item.joinable)
 }
 
 function dateLabel(dateString) {
@@ -176,14 +210,22 @@ function StudentPortal({ onExit }) {
   const [scheduleLoading, setScheduleLoading] = useState(true)
   const [scheduleError, setScheduleError] = useState('')
 
+  // 희망 날짜 하루치 공개 일정 (그날 이미 있는 강습·코칭반 → 신청 불가 시간대 계산용)
+  const [dayBusyItems, setDayBusyItems] = useState([])
+  const [dayBusyLoading, setDayBusyLoading] = useState(false)
+  const [dayBusyError, setDayBusyError] = useState('')
+
   const [lessonForm, setLessonForm] = useState({
     date: '',
-    time: '',
     location: '',
     customLocation: '',
     registration_id: '',
     memo: '',
   })
+  // 희망 부(세션) 선택 · 시작 시간과 다른 시간에 입장할지('regular' | 'late') · 입장 시간
+  const [selectedSessionKey, setSelectedSessionKey] = useState('')
+  const [entryOption, setEntryOption] = useState('regular')
+  const [entryTime, setEntryTime] = useState('')
   const [formError, setFormError] = useState('')
   const [formNotice, setFormNotice] = useState('')
 
@@ -267,9 +309,10 @@ function StudentPortal({ onExit }) {
   }, [])
 
   // =========================
-  // 강사(관리자) 계정 여부 판별
-  //   - 카카오·구글 소셜 로그인 계정은 절대 강사가 아닙니다.
-  //   - 이메일 강사 계정만 서버 is_admin() 으로 한 번 더 확인합니다.
+  // 강사(관리자) 계정 여부 판별 — 서버 is_admin() 결과만 믿습니다.
+  //   - admin_users 명단에 있으면 카카오·구글·이메일 어느 로그인이든 강사! (강사 + 수강생 겸용)
+  //   - 명단에 없는 일반 수강생은 provider 와 관계없이 false (DB is_admin() 도 동일)
+  //   - is_admin() 확인이 실패하면 안전하게 강사가 아닌 것으로 봅니다.
   // =========================
   useEffect(() => {
     let mounted = true
@@ -281,14 +324,6 @@ function StudentPortal({ onExit }) {
       return
     }
 
-    const provider = authUser.app_metadata?.provider
-
-    if (provider === 'kakao' || provider === 'google') {
-      setIsAdminUser(false)
-      setAdminChecked(true)
-      return
-    }
-
     setAdminChecked(false)
 
     supabase
@@ -296,9 +331,9 @@ function StudentPortal({ onExit }) {
       .then(({ data, error: rpcError }) => {
         if (!mounted) return
 
-        // is_admin() 확인이 어려우면 세션 provider 기준(이메일 강사 계정)으로 판단
-        if (rpcError || data == null) {
-          setIsAdminUser(true)
+        if (rpcError) {
+          console.error(rpcError)
+          setIsAdminUser(false)
         } else {
           setIsAdminUser(data === true)
         }
@@ -375,14 +410,60 @@ function StudentPortal({ onExit }) {
   }, [calendarDate, loadSchedule])
 
   // =========================
+  // 희망 날짜 하루 일정 → 신청 불가 시간대 계산용
+  //   - 공개 달력과 같은 RPC(get_public_schedule_summary)를 그 하루만(full 목록 그대로) 불러옵니다.
+  //   - 취소된 수업 · '트레이닝' 더미 회원 일정은 서버에서 이미 제외되어 있습니다.
+  //   - '내 수업' 탭을 다시 열거나 날짜를 바꾸면 최신 상태로 다시 불러옵니다.
+  // =========================
+  useEffect(() => {
+    const date = lessonForm.date
+
+    if (!date) {
+      setDayBusyItems([])
+      setDayBusyError('')
+      setDayBusyLoading(false)
+      return undefined
+    }
+
+    let cancelled = false
+
+    setDayBusyLoading(true)
+    setDayBusyError('')
+
+    supabase
+      .rpc('get_public_schedule_summary', { p_from: date, p_to: date })
+      .then(({ data, error: rpcError }) => {
+        if (cancelled) return
+
+        setDayBusyLoading(false)
+
+        if (rpcError) {
+          console.error(rpcError)
+          setDayBusyItems([])
+          setDayBusyError(
+            '그날 다른 수업 일정을 확인하지 못했어요. 잠시 후 다시 시도해주세요.'
+          )
+          return
+        }
+
+        setDayBusyItems(Array.isArray(data) ? data : [])
+      })
+
+    return () => {
+      cancelled = true
+    }
+  }, [lessonForm.date, activeTab])
+
+  // =========================
   // 내 정보 불러오기 (auth.uid() 기준 my_student_summary)
   // =========================
   const loadPortal = useCallback(async (options = {}) => {
     const silent = options?.silent === true
 
-    // 비로그인 · 강사(관리자) 계정은 수강생 요약(my_student_summary)을 부르지 않습니다.
-    //   강사는 아래 '강사 미리보기'(admin_preview_*)로만 회원 화면을 읽기 전용으로 봅니다.
-    if (!authUser || isAdminUser) {
+    // 비로그인 계정은 수강생 요약(my_student_summary)을 부르지 않습니다.
+    //   - 강사(admin_users)도 본인 회원에 연결돼 있으면 자기 수강생 화면을 그대로 씁니다. (겸용)
+    //   - 다른 회원 화면은 아래 '강사 미리보기'(admin_preview_*)로만 읽기 전용으로 봅니다.
+    if (!authUser) {
       setPortal(null)
       setLinkNeeded(false)
       return null
@@ -423,7 +504,7 @@ function StudentPortal({ onExit }) {
     setPortal(data)
     setLinkNeeded(false)
     return data
-  }, [authUser, isAdminUser])
+  }, [authUser])
 
   useEffect(() => {
     if (!authChecked || !adminChecked) return
@@ -482,14 +563,15 @@ function StudentPortal({ onExit }) {
 
   useEffect(() => {
     // 강사 미리보기는 loadPreviewMember 가 추천인 요약을 따로 불러옵니다.
-    if (isAdminUser) return
+    // 겸용 강사가 자기 수강생 화면을 볼 때(isAdminPreview=false)는 본인 추천인 요약을 불러옵니다.
+    if (isAdminPreview) return
 
     if (portal) {
       loadReferral()
     } else {
       setReferral(null)
     }
-  }, [portal, loadReferral, isAdminUser])
+  }, [portal, loadReferral, isAdminPreview])
 
   // =========================
   // 강사(is_admin) 전용 — 수강생 화면 미리보기 (읽기 전용)
@@ -558,12 +640,14 @@ function StudentPortal({ onExit }) {
     setRefFormError('')
     setLessonForm({
       date: '',
-      time: '',
       location: '',
       customLocation: '',
       registration_id: '',
       memo: '',
     })
+    setSelectedSessionKey('')
+    setEntryOption('regular')
+    setEntryTime('')
     setFormError('')
     setFormNotice('')
     setError('')
@@ -698,7 +782,7 @@ function StudentPortal({ onExit }) {
       if (isAdminPreview) {
         rpcName = 'admin_preview_student_notifications'
         params = { p_member_id: Number(previewMemberId) }
-      } else if (authUser && !isAdminUser && hasPortal) {
+      } else if (authUser && hasPortal) {
         rpcName = 'get_my_notifications'
       } else {
         setNotifications([])
@@ -744,7 +828,7 @@ function StudentPortal({ onExit }) {
       return data
     },
     // portal 객체가 아니라 hasPortal 로 구분해 불필요한 재호출을 막습니다.
-    [isAdminPreview, previewMemberId, authUser, isAdminUser, hasPortal]
+    [isAdminPreview, previewMemberId, authUser, hasPortal]
   )
 
   // 로그인 · 회원 연결 · 미리보기 회원이 바뀌면 알림 다시 불러오기
@@ -931,7 +1015,7 @@ function StudentPortal({ onExit }) {
   }
 
   // 로그인 + 회원 연결이 안 됐으면 첫 1회 연결 모달을 띄웁니다.
-  //   - 강사(관리자) 계정은 수강생 연결 대상이 아니므로 띄우지 않습니다.
+  //   - 강사(관리자) 계정은 자동으로 띄우지 않습니다. (겸용: 원할 때 '회원 연결' 배너로 직접 연결)
   useEffect(() => {
     if (!authUser || isAdminUser || !adminChecked) return
     if (linkNeeded && !linkPromptDismissed) {
@@ -952,7 +1036,7 @@ function StudentPortal({ onExit }) {
 
   // 소셜 로그인 리다이렉트 후: 하려던 '참가 신청' / '강습 신청'을 이어서 진행
   useEffect(() => {
-    if (!portal || isAdminUser) return
+    if (!portal || isAdminPreview) return
 
     const pendingApply = sessionStorage.getItem(PENDING_APPLY_KEY)
     const pendingFormDate = sessionStorage.getItem(PENDING_FORM_DATE_KEY)
@@ -979,7 +1063,8 @@ function StudentPortal({ onExit }) {
 
     if (!target?.date || !target?.start_time) return
 
-    setSelectedDate(target.date)
+    // 날짜 팝업은 닫고, 하려던 참가 신청 모달만 띄웁니다.
+    setSelectedDate(null)
     setActiveTab('calendar')
 
     if (target.joinable) {
@@ -994,8 +1079,7 @@ function StudentPortal({ onExit }) {
 
       if (
         matched &&
-        matched.max_capacity != null &&
-        Number(matched.enrolled_count || 0) >= Number(matched.max_capacity)
+        Number(matched.enrolled_count || 0) >= coachingCapacityOf(matched)
       ) {
         setNotice('정원이 마감된 일정이에요.')
         return
@@ -1010,7 +1094,7 @@ function StudentPortal({ onExit }) {
     setApplyError('')
     setApplyTarget(target)
     setModal('apply')
-  }, [portal, isAdminUser])
+  }, [portal, isAdminPreview])
 
   // =========================
   // 로그인 / 회원 연결 / 로그아웃
@@ -1071,9 +1155,7 @@ function StudentPortal({ onExit }) {
   async function handleLinkSubmit(e) {
     e.preventDefault()
 
-    // 강사(관리자) 계정은 수강생 연결 대상이 아닙니다.
-    if (isAdminUser) return
-
+    // 겸용 강사(admin_users)도 본인 회원에 연결할 수 있습니다. (link_student_account)
     const name = nameInput.trim()
     const phone = phoneInput.trim()
 
@@ -1129,14 +1211,20 @@ function StudentPortal({ onExit }) {
     clearPreviewData()
     setPreviewMemberId(memberId)
 
-    if (!memberId) return
+    if (!memberId) {
+      // 미리보기 해제 → 겸용 강사는 자기 수강생 화면으로 돌아갑니다.
+      await loadPortal()
+      return
+    }
 
     await loadPreviewMember(memberId)
   }
 
-  function handlePreviewExit() {
+  async function handlePreviewExit() {
     clearPreviewData()
     setPreviewMemberId('')
+    // 읽기 전용 미리보기를 끝내고 자기 수강생 화면(본인 연결)을 다시 불러옵니다.
+    await loadPortal()
   }
 
   async function handleLogout() {
@@ -1167,12 +1255,14 @@ function StudentPortal({ onExit }) {
     setPhoneInput('')
     setLessonForm({
       date: '',
-      time: '',
       location: '',
       customLocation: '',
       registration_id: '',
       memo: '',
     })
+    setSelectedSessionKey('')
+    setEntryOption('regular')
+    setEntryTime('')
     setReferral(null)
     setReferralError('')
     setReferralNotice('')
@@ -1407,6 +1497,277 @@ function StudentPortal({ onExit }) {
     return map
   }, [scheduleItems])
 
+  // =========================
+  // 수강 신청 불가 시간대 (선택한 날짜에 이미 있는 다른 강습 · 코칭반)
+  //   - 다른 수업 [start, end) 과 희망 시간 [slot, slot+3시간) 이 조금이라도 겹치면 마감
+  //   - 종료 시간이 비어 있는 일정은 시작 + 3시간으로 계산합니다.
+  //   - 공개 달력과 같은 데이터라 취소된 수업 · '트레이닝' 일정은 이미 빠져 있습니다.
+  // =========================
+  const dayBusyRanges = useMemo(() => {
+    const date = lessonForm.date
+
+    if (!date) return []
+
+    return dayBusyItems
+      .filter((item) => item && item.date === date)
+      .map((item) => {
+        const start = timeToMinutes(item.start_time)
+
+        if (start == null) return null
+
+        const rawEnd = timeToMinutes(item.end_time)
+        // 기재된 종료 시간(item.end_time)은 키 반납 기준 →
+        // 실제 출수(그 수업이 물을 쓰는 마지막 시각)는 30분 전이에요.
+        const end =
+          rawEnd != null && rawEnd > start + EXIT_BEFORE_END_MINUTES
+            ? rawEnd - EXIT_BEFORE_END_MINUTES
+            : rawEnd != null && rawEnd > start
+              ? rawEnd
+              : start + LESSON_DEFAULT_MINUTES
+
+        return {
+          key: item.key || `${item.id}-${item.start_time}`,
+          start,
+          end,
+          startText: timeText(item.start_time),
+          endText: minutesToTime(end),
+          location: item.location || '',
+          isCoaching: Boolean(item.joinable),
+        }
+      })
+      .filter(Boolean)
+      .sort((a, b) => a.start - b.start || a.end - b.end)
+  }, [dayBusyItems, lessonForm.date])
+
+  // 날짜 아래 안내 칩용: 겹치거나 붙어있는 시간 구간을 하나로 합칩니다.
+  //   예) 10:00~13:00, 19:00~22:00
+  const dayBusyMerged = useMemo(() => {
+    const merged = []
+
+    for (const range of dayBusyRanges) {
+      const last = merged[merged.length - 1]
+
+      if (last && range.start <= last.end) {
+        if (range.end > last.end) {
+          last.end = range.end
+          last.endText = minutesToTime(last.end)
+        }
+      } else {
+        merged.push({ ...range })
+      }
+    }
+
+    return merged.map((range) => ({
+      ...range,
+      rangeText: `${range.startText}~${range.endText}`,
+    }))
+  }, [dayBusyRanges])
+
+  // 선택한 풀장의 운영 부(세션) 목록 — src/utils/poolSchedules.js 에서 관리
+  const poolSchedule = useMemo(
+    () => getPoolSchedule(lessonForm.location),
+    [lessonForm.location]
+  )
+
+  // 화면에 보여줄 풀장 이름 (예: '시흥 파라다이브', '용인 딥스테이션', 직접입력 풀장명)
+  const poolDisplayName = useMemo(() => {
+    if (!lessonForm.location) return ''
+
+    if (lessonForm.location === '기타') {
+      return lessonForm.customLocation.trim() || '선택한 풀장'
+    }
+
+    return poolSchedule.label || lessonForm.location
+  }, [lessonForm.location, lessonForm.customLocation, poolSchedule])
+
+  // 지금 고른 부(세션)
+  const selectedSession = useMemo(() => {
+    if (!selectedSessionKey) return null
+
+    return (
+      poolSchedule.sessions.find(
+        (session) => sessionKeyOf(session) === selectedSessionKey
+      ) || null
+    )
+  }, [poolSchedule, selectedSessionKey])
+
+  // 지금 고른 부의 실제 출수 시각 (키 반납 30분 전)
+  const selectedSessionExit = useMemo(
+    () => (selectedSession ? sessionExitTime(selectedSession) : ''),
+    [selectedSession]
+  )
+
+  // 다른 시간에 입장할 때의 기본값: 부 시작 + 30분
+  const lateEntryDefaultTime = useMemo(
+    () => (selectedSession ? shiftTimeText(selectedSession.start, 30) : ''),
+    [selectedSession]
+  )
+
+  // 실제 입장(시작) 시간: 부 시작(정시) 또는 사용자가 입력한 다른 입장 시간
+  const effectiveStartTime = useMemo(() => {
+    if (!selectedSession) return ''
+    if (entryOption === 'late') return entryTime
+    return selectedSession.start
+  }, [selectedSession, entryOption, entryTime])
+
+  // 신청할 수업의 시간(분) — 기본 3시간, 부의 실제 출수 시각을 넘지 않음
+  //   · start: 입장(시작) 시각
+  //   · exit : 실제 출수 시각 (물 밖으로 나오는 시각 = 키 반납 30분 전)
+  //   · end  : 기록·표시용 종료 시각 = 키 반납 기준 (실제 출수 + 30분, 부 종료 이내)
+  const effectiveLessonRange = useMemo(() => {
+    const start = timeToMinutes(effectiveStartTime)
+
+    if (start == null || !selectedSession) return null
+
+    const sessionEnd = timeToMinutes(selectedSession.end)
+    const sessionExit =
+      sessionEnd != null ? sessionEnd - EXIT_BEFORE_END_MINUTES : null
+
+    const exit =
+      sessionExit != null
+        ? Math.min(start + LESSON_DEFAULT_MINUTES, sessionExit)
+        : start + LESSON_DEFAULT_MINUTES
+
+    if (exit <= start) return null
+
+    const end =
+      sessionEnd != null
+        ? Math.min(exit + EXIT_BEFORE_END_MINUTES, sessionEnd)
+        : exit + EXIT_BEFORE_END_MINUTES
+
+    return { start, exit, end }
+  }, [effectiveStartTime, selectedSession])
+
+  // 지금 고른 시간 요약 (입장 · 실제 출수 · 키 반납 / 이용 시간)
+  const entrySummary = useMemo(() => {
+    if (!selectedSession || !effectiveLessonRange || !effectiveStartTime) {
+      return null
+    }
+
+    return {
+      main: `입장 ${effectiveStartTime} · 실제 출수 ${minutesToTime(effectiveLessonRange.exit)} · 키 반납 ${minutesToTime(effectiveLessonRange.end)}`,
+      duration: `· 이용 시간 ${formatDurationKo(effectiveLessonRange.exit - effectiveLessonRange.start)}`,
+    }
+  }, [selectedSession, effectiveLessonRange, effectiveStartTime])
+
+  // 부(세션)별 마감 여부 — 다른 강습·코칭반 시간과 조금이라도 겹치면 마감
+  //   · 다른 수업의 실제 출수 시각(종료 30분 전)과 겹치는지로 판단
+  const sessionBlockedMap = useMemo(() => {
+    const map = {}
+
+    if (!dayBusyRanges.length) return map
+
+    for (const session of poolSchedule.sessions) {
+      const start = timeToMinutes(session.start)
+      const end = timeToMinutes(session.end)
+
+      if (start == null || end == null) continue
+
+      const exit = end - EXIT_BEFORE_END_MINUTES
+
+      const hit = dayBusyRanges.find(
+        (range) => start < range.end && exit > range.start
+      )
+
+      if (hit) {
+        map[sessionKeyOf(session)] = {
+          ...hit,
+          rangeText: `${hit.startText}~${hit.endText}`,
+        }
+      }
+    }
+
+    return map
+  }, [dayBusyRanges, poolSchedule])
+
+  // 지금 고른 입장 시간이 다른 수업과 겹치는지 (실제 물을 쓰는 시간 기준)
+  const selectedTimeBlocked = useMemo(() => {
+    if (!effectiveLessonRange || !dayBusyRanges.length) return null
+
+    const hit = dayBusyRanges.find(
+      (range) =>
+        effectiveLessonRange.start < range.end &&
+        effectiveLessonRange.exit > range.start
+    )
+
+    return hit ? { ...hit, rangeText: `${hit.startText}~${hit.endText}` } : null
+  }, [effectiveLessonRange, dayBusyRanges])
+
+  // 다른 입장 시간 입력값 검증 (부 시작 이후 · 실제 출수 전, 30분 이상 남는 시간)
+  const entryTimeError = useMemo(() => {
+    if (!selectedSession || entryOption !== 'late' || !entryTime) return ''
+
+    const start = timeToMinutes(selectedSession.start)
+    const end = timeToMinutes(selectedSession.end)
+    const exit = end != null ? end - EXIT_BEFORE_END_MINUTES : null
+    const entry = timeToMinutes(entryTime)
+
+    if (entry == null) return '입장 시간을 입력해주세요.'
+    if (start != null && entry <= start) {
+      return `${selectedSession.start} 이후로 입력해주세요.`
+    }
+    if (exit != null && entry >= exit) {
+      return `${minutesToTime(exit)} 전으로 입력해주세요.`
+    }
+    if (exit != null && entry > exit - 30) {
+      return `실제 출수 ${minutesToTime(exit)}까지 30분 이상 남는 시간으로 입력해주세요.`
+    }
+
+    return ''
+  }, [selectedSession, entryOption, entryTime])
+
+  // 다른 입장 시간 안내 (딱 1줄): 예) 3부 실제 출수 16:30 기준, 이용 시간 1시간 30분이에요.
+  const entryAdvice = useMemo(() => {
+    if (!selectedSession || entryOption !== 'late' || !entryTime || entryTimeError) {
+      return ''
+    }
+
+    const start = timeToMinutes(selectedSession.start)
+    const exit = timeToMinutes(selectedSessionExit)
+    const entry = timeToMinutes(entryTime)
+
+    if (start == null || exit == null || entry == null || entry <= start) {
+      return ''
+    }
+
+    return `${selectedSession.name} 실제 출수 ${selectedSessionExit} 기준, 이용 시간 ${formatDurationKo(exit - entry)}이에요.`
+  }, [selectedSession, selectedSessionExit, entryOption, entryTime, entryTimeError])
+
+  function handleSelectSession(session) {
+    setSelectedSessionKey(sessionKeyOf(session))
+    setEntryOption('regular')
+    setEntryTime('')
+    setFormError('')
+    setFormNotice('')
+  }
+
+  function handleSelectEntryOption(option) {
+    setEntryOption(option)
+    setFormError('')
+
+    if (option === 'late' && selectedSession) {
+      // 다른 시간 입장 기본값은 부 시작 + 30분 (사용자가 직접 바꿀 수 있음)
+      setEntryTime((prev) =>
+        prev && timeToMinutes(prev) > timeToMinutes(selectedSession.start)
+          ? prev
+          : lateEntryDefaultTime
+      )
+    }
+  }
+
+  function handlePoolChange(value) {
+    setLessonForm((prev) => ({
+      ...prev,
+      location: value,
+      customLocation: value === '기타' ? prev.customLocation : '',
+    }))
+    // 풀장이 바뀌면 부·입장 시간 선택을 초기화합니다.
+    setSelectedSessionKey('')
+    setEntryOption('regular')
+    setEntryTime('')
+    setFormError('')
+    setFormNotice('')
+  }
   function changeMonth(amount) {
     setCalendarDate(
       (prev) => new Date(prev.getFullYear(), prev.getMonth() + amount, 1)
@@ -1420,20 +1781,15 @@ function StudentPortal({ onExit }) {
   }
 
   // 달력 칸 표시용 문구
-  //   - 코칭반(joinable): 07:00 용인 (1/4)   ← (현재/최대 정원)
+  //   - 코칭반(joinable): 07:00 용인 (1/4)   ← (현재/최대 정원 · 강사 제외 · 비면 기본 4명)
   //   - 강습반: 10:00 잠실 (2명)  · 인원 정보가 없으면 (강습)
   function calendarItemText(item) {
     const location = item.location || '풀장 미정'
     const count = Number(item.attendee_count || 0)
 
     if (item.joinable) {
-      const capacity = item.capacity == null ? null : Number(item.capacity)
-
-      if (capacity != null) {
-        return `${location} (${count}/${capacity})`
-      }
-
-      return `${location} (${count}명)`
+      const capacity = coachingCapacityOf(item)
+      return `${location} (${count}/${capacity})`
     }
 
     if (item.attendee_count == null) {
@@ -1537,6 +1893,9 @@ function StudentPortal({ onExit }) {
   }
 
   function handleRequestForDate(dateString) {
+    // 날짜 팝업을 닫고 강습 신청 폼으로 이동합니다.
+    setSelectedDate(null)
+
     if (!portal) {
       sessionStorage.setItem(PENDING_FORM_DATE_KEY, dateString)
 
@@ -1747,17 +2106,37 @@ function StudentPortal({ onExit }) {
       return
     }
 
-    if (!lessonForm.time) {
-      setFormError('희망 시간을 선택해주세요.')
-      return
-    }
-
     if (!location) {
       setFormError(
         lessonForm.location === '기타'
           ? '풀장 이름을 직접 입력해주세요.'
           : '풀장을 선택해주세요.'
       )
+      return
+    }
+
+    if (!selectedSession) {
+      setFormError('운영 부(시간대)를 선택해주세요.')
+      return
+    }
+
+    if (entryOption === 'late' && !entryTime) {
+      setFormError('입장 시간을 입력해주세요.')
+      return
+    }
+
+    if (entryTimeError) {
+      setFormError(entryTimeError)
+      return
+    }
+
+    if (selectedTimeBlocked) {
+      setFormError('선택한 시간에 이미 다른 수업이 있어 신청할 수 없어요.')
+      return
+    }
+
+    if (!effectiveStartTime || !effectiveLessonRange) {
+      setFormError('희망 시간을 선택해주세요.')
       return
     }
 
@@ -1774,8 +2153,8 @@ function StudentPortal({ onExit }) {
         p_request_type: 'lesson',
         p_registration_id: Number(lessonForm.registration_id),
         p_requested_date: lessonForm.date,
-        p_start_time: lessonForm.time,
-        p_end_time: null,
+        p_start_time: effectiveStartTime,
+        p_end_time: minutesToTime(effectiveLessonRange.end),
         p_location: location,
         p_lesson_type: '개인레슨',
         p_memo: lessonForm.memo.trim() || null,
@@ -1799,12 +2178,14 @@ function StudentPortal({ onExit }) {
     setFormNotice(data.message || '강습 신청이 접수되었어요.')
     setLessonForm({
       date: '',
-      time: '',
       location: '',
       customLocation: '',
       registration_id: '',
       memo: '',
     })
+    setSelectedSessionKey('')
+    setEntryOption('regular')
+    setEntryTime('')
     await loadPortal()
   }
 
@@ -1868,10 +2249,17 @@ function StudentPortal({ onExit }) {
     const pending = pendingRequestFor(item)
     const isPast = item.date < todayString
     const count = Number(item.attendee_count || 0)
-    const capacity = item.capacity == null ? null : Number(item.capacity)
+    const capacity = isCoachingItem(item)
+      ? coachingCapacityOf(item)
+      : item.capacity == null
+        ? null
+        : Number(item.capacity)
     const isFull = item.joinable && capacity != null && count >= capacity
     const busy = actionLoading === `coaching-${item.id}`
-    const isCoaching = Boolean(item.joinable)
+    const isCoaching = isCoachingItem(item)
+    const itemExitTime = item.end_time
+      ? shiftTimeText(timeText(item.end_time), -EXIT_BEFORE_END_MINUTES)
+      : ''
 
     let action = null
 
@@ -1936,9 +2324,17 @@ function StudentPortal({ onExit }) {
             </div>
 
             <span className="student-day-meta">
-              📍 {item.location || '풀장 미정'} · 참석 {count}명
-              {capacity != null ? ` / 정원 ${capacity}명` : ''}
+              📍 {item.location || '풀장 미정'} ·{' '}
+              {isCoaching && capacity != null
+                ? `${count}/${capacity}명 (강사 제외)`
+                : `참석 ${count}명${capacity != null ? ` / 정원 ${capacity}명` : ''}`}
             </span>
+
+            {item.end_time && itemExitTime && (
+              <span className="student-day-exit">
+                실제 출수 {itemExitTime} · 키 반납 {timeText(item.end_time)}
+              </span>
+            )}
           </div>
 
           {action && <div className="student-day-card-action">{action}</div>}
@@ -1956,6 +2352,13 @@ function StudentPortal({ onExit }) {
   function renderModalSlot(item) {
     if (!item) return null
 
+    const coaching = isCoachingItem(item)
+    const capacity = coaching
+      ? coachingCapacityOf(item)
+      : item.capacity == null
+        ? null
+        : Number(item.capacity)
+
     return (
       <div className="student-modal-slot">
         <strong>
@@ -1963,14 +2366,31 @@ function StudentPortal({ onExit }) {
           {item.end_time ? ` ~ ${timeText(item.end_time)}` : ''}
         </strong>
         <span>
-          📍 {item.location || '풀장 미정'} · 참석 {item.attendee_count}명
-          {item.capacity != null ? ` / 정원 ${item.capacity}명` : ''}
+          📍 {item.location || '풀장 미정'} ·{' '}
+          {coaching && capacity != null
+            ? `${item.attendee_count}/${capacity}명 (강사 제외)`
+            : `참석 ${item.attendee_count}명${capacity != null ? ` / 정원 ${capacity}명` : ''}`}
         </span>
       </div>
     )
   }
 
+  // 달력 날짜 팝업: ESC 키로 닫기
+  useEffect(() => {
+    if (!selectedDate || activeTab !== 'calendar') return undefined
+
+    function handleKeyDown(event) {
+      if (event.key === 'Escape') setSelectedDate(null)
+    }
+
+    window.addEventListener('keydown', handleKeyDown)
+    return () => window.removeEventListener('keydown', handleKeyDown)
+  }, [selectedDate, activeTab])
+
   const selectedItems = selectedDate ? itemsByDate[selectedDate] || [] : []
+
+  // 달력 날짜 상세 팝업 열림 여부 (날짜 셀을 누르면 바로 팝업으로 뜸)
+  const dayPopupOpen = Boolean(selectedDate) && activeTab === 'calendar'
 
   return (
     <div className="student-page">
@@ -2028,7 +2448,7 @@ function StudentPortal({ onExit }) {
               className="student-text-button"
               onClick={onExit}
             >
-              강사 로그인
+              {isAdminUser ? '강사 화면' : '강사 로그인'}
             </button>
           </div>
         </div>
@@ -2084,7 +2504,9 @@ function StudentPortal({ onExit }) {
                 ? previewLoading
                   ? '수강생 화면을 불러오는 중...'
                   : '읽기 전용 · 실제 신청·취소·변경은 저장되지 않아요.'
-                : '회원을 선택하면 그 수강생에게 보이는 화면 그대로 보여요. (읽기 전용)'}
+                : portal
+                  ? '지금은 내 수강생 화면이에요. 회원을 선택하면 그 수강생 화면을 읽기 전용으로 미리 볼 수 있어요.'
+                  : '회원을 선택하면 그 수강생에게 보이는 화면 그대로 보여요. (읽기 전용)'}
             </span>
 
             {previewMembersError && (
@@ -2158,6 +2580,30 @@ function StudentPortal({ onExit }) {
             </button>
           </div>
         )}
+
+        {authChecked &&
+          adminChecked &&
+          isAdminUser &&
+          linkNeeded &&
+          !portal &&
+          !isAdminPreview && (
+            <div className="student-login-banner admin-own-link-banner">
+              <div className="student-account-text">
+                <strong>강사 계정이에요 · 내 수강생 화면을 함께 쓰려면 회원 연결</strong>
+                <span>
+                  내 이름 + 전화번호로 연결하면 내 수강권·수업·🔔 알림도 이 화면에서 볼 수 있어요.
+                </span>
+              </div>
+
+              <button
+                type="button"
+                className="student-primary-button small"
+                onClick={openLinkModal}
+              >
+                회원 연결
+              </button>
+            </div>
+          )}
 
         {authChecked && !authUser && (
           <div className="student-login-banner">
@@ -2235,6 +2681,10 @@ function StudentPortal({ onExit }) {
             </span>
           </div>
 
+          <div className="student-calendar-rule">
+            정원 강사 제외 · 종료는 키 반납 기준(출수 30분 전)
+          </div>
+
           <MonthCalendar
             calendarDate={calendarDate}
             selectedDate={selectedDate}
@@ -2262,45 +2712,6 @@ function StudentPortal({ onExit }) {
                   이번 달에는 등록된 일정이 없어요.
                 </div>
               )}
-
-            {selectedDate && (
-              <div className="student-day-panel">
-                <div className="student-day-header">
-                  <div>
-                    <strong>{dateLabel(selectedDate)}</strong>
-                    <span>{selectedItems.length}건</span>
-                  </div>
-
-                  <button type="button" onClick={() => setSelectedDate(null)}>
-                    닫기
-                  </button>
-                </div>
-
-                {scheduleLoading ? (
-                  <div className="student-day-empty">불러오는 중...</div>
-                ) : selectedItems.length === 0 ? (
-                  <div className="student-day-empty">
-                    이 날짜에 등록된 일정이 없어요.
-                  </div>
-                ) : (
-                  <div className="student-day-list">
-                    {selectedItems.map((item) => renderDayCard(item))}
-                  </div>
-                )}
-
-                {selectedDate >= todayString && (
-                  <div className="student-day-foot">
-                    <button
-                      type="button"
-                      className="student-day-more"
-                      onClick={() => handleRequestForDate(selectedDate)}
-                    >
-                      이 날짜로 강습 신청하기 ›
-                    </button>
-                  </div>
-                )}
-              </div>
-            )}
           </MonthCalendar>
           </div>
         )}
@@ -2550,40 +2961,11 @@ function StudentPortal({ onExit }) {
 
                     <label className="student-field">
                       <span>
-                        희망 시간 <em>*</em>
-                      </span>
-                      <select
-                        value={lessonForm.time}
-                        onChange={(e) =>
-                          setLessonForm((prev) => ({
-                            ...prev,
-                            time: e.target.value,
-                          }))
-                        }
-                      >
-                        <option value="">시간 선택</option>
-                        {TIME_SLOTS.map((time) => (
-                          <option key={time} value={time}>
-                            {time}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-
-                    <label className="student-field">
-                      <span>
                         풀장 <em>*</em>
                       </span>
                       <select
                         value={lessonForm.location}
-                        onChange={(e) =>
-                          setLessonForm((prev) => ({
-                            ...prev,
-                            location: e.target.value,
-                            customLocation:
-                              e.target.value === '기타' ? prev.customLocation : '',
-                          }))
-                        }
+                        onChange={(e) => handlePoolChange(e.target.value)}
                       >
                         <option value="">풀장 선택</option>
                         {POOL_LOCATIONS.map((pool) => (
@@ -2596,7 +2978,7 @@ function StudentPortal({ onExit }) {
                     </label>
 
                     {lessonForm.location === '기타' && (
-                      <label className="student-field">
+                      <label className="student-field student-field-full">
                         <span>
                           풀장 이름 <em>*</em>
                         </span>
@@ -2612,6 +2994,162 @@ function StudentPortal({ onExit }) {
                           placeholder="예: 파라다이브 잠실"
                         />
                       </label>
+                    )}
+
+                    <div className="student-field student-field-full student-session-field">
+                      <span>
+                        운영 부(시간대) <em>*</em>
+                      </span>
+
+                      {lessonForm.location ? (
+                        <>
+                          <div
+                            className="student-session-grid"
+                            role="group"
+                            aria-label={`${poolDisplayName} 운영 부`}
+                          >
+                            {poolSchedule.sessions.map((session) => {
+                              const key = sessionKeyOf(session)
+                              const blocked = sessionBlockedMap[key]
+                              const selected = selectedSessionKey === key
+
+                              return (
+                                <button
+                                  key={key}
+                                  type="button"
+                                  className={`student-session-button${
+                                    selected ? ' selected' : ''
+                                  }${blocked ? ' is-blocked' : ''}`}
+                                  disabled={Boolean(blocked)}
+                                  aria-pressed={selected}
+                                  title={
+                                    blocked
+                                      ? `이미 ${blocked.rangeText} 다른 수업이 있어 선택할 수 없어요.`
+                                      : undefined
+                                  }
+                                  onClick={() => handleSelectSession(session)}
+                                >
+                                  <strong className="student-session-name">
+                                    {session.name}
+                                  </strong>
+                                  <span className="student-session-time">
+                                    {session.start}~{session.end}
+                                  </span>
+                                  {blocked && (
+                                    <em className="student-session-badge">
+                                      마감
+                                    </em>
+                                  )}
+                                </button>
+                              )
+                            })}
+                          </div>
+
+                          {poolSchedule.note && (
+                            <span className="student-session-note">
+                              {poolSchedule.note}
+                            </span>
+                          )}
+
+                          <span className="student-key-return-note">
+                            <span className="student-note-part">
+                              {KEY_RETURN_NOTE}
+                            </span>
+                            {poolSchedule.extraEntryNote && (
+                              <>
+                                {' '}
+                                <span className="student-note-part">
+                                  · {poolSchedule.extraEntryNote}
+                                </span>
+                              </>
+                            )}
+                          </span>
+
+                          <span className="student-field-hint">
+                            다른 수업과 겹치는 부는 회색 마감으로 표시돼요.
+                          </span>
+                        </>
+                      ) : (
+                        <span className="student-field-hint">
+                          풀장을 먼저 선택하면 운영 부(시간대) 버튼이 나와요.
+                        </span>
+                      )}
+                    </div>
+
+                    {selectedSession && (
+                      <div className="student-entry-options student-field-full">
+                        <label className="student-entry-check">
+                          <input
+                            type="checkbox"
+                            checked={entryOption === 'late'}
+                            onChange={(e) => {
+                              if (e.target.checked) {
+                                handleSelectEntryOption('late')
+                              } else {
+                                setEntryOption('regular')
+                                setEntryTime('')
+                                setFormError('')
+                              }
+                            }}
+                          />
+                          <span>시작 시간과 다른 시간에 입장할게요</span>
+                        </label>
+
+                        {entryOption === 'late' && (
+                          <div className="student-entry-row">
+                            <label className="student-field">
+                              <span>입장 시간</span>
+                              <input
+                                type="time"
+                                value={entryTime}
+                                min={selectedSession.start}
+                                max={selectedSessionExit}
+                                step="300"
+                                onChange={(e) => {
+                                  setEntryTime(e.target.value)
+                                  setFormError('')
+                                }}
+                              />
+                            </label>
+
+                            <span className="student-entry-base">
+                              {selectedSession.start} 이후 · {selectedSessionExit} 전
+                            </span>
+                          </div>
+                        )}
+
+                        {entryTimeError ? (
+                          <div
+                            className="student-time-blocked-error"
+                            role="alert"
+                          >
+                            {entryTimeError}
+                          </div>
+                        ) : entryAdvice ? (
+                          <div className="student-entry-advice" role="status">
+                            {entryAdvice}
+                          </div>
+                        ) : entrySummary ? (
+                          <div className="student-entry-summary" role="status">
+                            <span className="student-note-part">
+                              {entrySummary.main}
+                            </span>{' '}
+                            <span className="student-note-part">
+                              {entrySummary.duration}
+                            </span>
+                          </div>
+                        ) : null}
+                      </div>
+                    )}
+
+                    {selectedTimeBlocked && (
+                      <div
+                        className="student-time-blocked-error student-field-full"
+                        role="alert"
+                      >
+                        선택한 시간에 이미 다른 수업이 있어 신청할 수 없어요.{' '}
+                        ({selectedTimeBlocked.rangeText} 마감)
+                      </div>
                     )}
 
                     <label className="student-field">
@@ -2657,6 +3195,35 @@ function StudentPortal({ onExit }) {
                     </label>
                   </div>
 
+                  {lessonForm.date && (
+                    <div className="student-busy-info">
+                      {dayBusyLoading ? (
+                        <span className="student-busy-note loading">
+                          그날 다른 수업 일정을 확인하는 중...
+                        </span>
+                      ) : dayBusyError ? (
+                        <span className="student-busy-note is-error">
+                          {dayBusyError}
+                        </span>
+                      ) : dayBusyMerged.length > 0 ? (
+                        <span className="student-busy-note" role="status">
+                          ⚠️ 이 날 마감 시간:{' '}
+                          {dayBusyMerged
+                            .map((range) => range.rangeText)
+                            .join(', ')}
+                        </span>
+                      ) : (
+                        <span
+                          className="student-busy-note is-free"
+                          role="status"
+                        >
+                          ✅ 이 날은 아직 잡힌 수업이 없어요. 원하는 시간을
+                          골라주세요.
+                        </span>
+                      )}
+                    </div>
+                  )}
+
                   {formError && <div className="student-error">{formError}</div>}
                   {formNotice && (
                     <div className="student-notice-banner">{formNotice}</div>
@@ -2668,7 +3235,9 @@ function StudentPortal({ onExit }) {
                       className="student-primary-button"
                       disabled={
                         actionLoading === 'lesson-submit' ||
-                        usableTickets.length === 0
+                        usableTickets.length === 0 ||
+                        Boolean(selectedTimeBlocked) ||
+                        Boolean(entryTimeError)
                       }
                     >
                       {actionLoading === 'lesson-submit'
@@ -3236,6 +3805,67 @@ function StudentPortal({ onExit }) {
           연락해주세요.
         </p>
       </main>
+
+      {/* =====================
+          📅 달력 날짜 상세 팝업 (날짜 셀 클릭 → 화면 가운데 모달)
+          - 내용: 그날 일정 카드(코칭반 참여 신청 / 강습반 안내) + 이 날짜로 강습 신청하기
+          - 닫기: ✕ 버튼 · 배경 클릭 · ESC
+      ====================== */}
+      {dayPopupOpen && (
+        <div
+          className="student-modal-overlay student-day-modal-overlay"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setSelectedDate(null)
+          }}
+        >
+          <div
+            className="student-modal student-day-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-label={`${dateLabel(selectedDate)} 일정`}
+          >
+            <div className="student-day-header">
+              <div>
+                <strong>{dateLabel(selectedDate)}</strong>
+                <span>{selectedItems.length}건</span>
+              </div>
+
+              <button
+                type="button"
+                className="student-modal-close"
+                onClick={() => setSelectedDate(null)}
+                aria-label="닫기"
+              >
+                ✕
+              </button>
+            </div>
+
+            {scheduleLoading ? (
+              <div className="student-day-empty">불러오는 중...</div>
+            ) : selectedItems.length === 0 ? (
+              <div className="student-day-empty">
+                이 날짜에 등록된 일정이 없어요.
+              </div>
+            ) : (
+              <div className="student-day-list">
+                {selectedItems.map((item) => renderDayCard(item))}
+              </div>
+            )}
+
+            {selectedDate >= todayString && (
+              <div className="student-day-foot">
+                <button
+                  type="button"
+                  className="student-day-more"
+                  onClick={() => handleRequestForDate(selectedDate)}
+                >
+                  이 날짜로 강습 신청하기 ›
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
 
       {/* =====================
           🔔 알림 드로어/모달

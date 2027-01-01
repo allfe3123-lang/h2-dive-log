@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { supabase } from './supabase'
 import './App.css'
 
@@ -10,15 +10,28 @@ import Payments from './pages/Payments'
 import Requests from './pages/Requests'
 import StudentPortal from './pages/StudentPortal'
 
-// 수강생이 카카오/구글 소셜 로그인으로 들어와도 관리자 화면은 열리지 않게 합니다.
-// (관리자 = 이메일/비밀번호 강사 계정. DB 쪽에서도 is_admin() 정책으로 한 번 더 막습니다)
-function isAdminSession(session) {
-  const provider = session?.user?.app_metadata?.provider
-  return !!session && provider !== 'kakao' && provider !== 'google'
+// 로그인한 계정이 강사(관리자)인지는 서버 is_admin() 결과만으로 판단합니다.
+//   - public.admin_users 명단에 있으면 카카오·구글·이메일 어느 로그인이든 관리자 화면 허용
+//   - 명단에 없는 일반 수강생은 provider 와 관계없이 차단 (DB 쪽 is_admin() 도 동일)
+//   - 확인에 실패하면 안전하게 관리자가 아닌 것으로 봅니다.
+async function checkIsAdmin() {
+  const { data, error } = await supabase.rpc('is_admin')
+
+  if (error) {
+    console.error(error)
+    return false
+  }
+
+  return data === true
 }
 
 function App() {
   const [session, setSession] = useState(null)
+  const [signedInUser, setSignedInUser] = useState(null)
+  const [adminChecking, setAdminChecking] = useState(false)
+  const [socialLoginLoading, setSocialLoginLoading] = useState('')
+  const [socialLoginError, setSocialLoginError] = useState('')
+  const adminCheckRef = useRef(0)
   const [loading, setLoading] = useState(true)
   const [route, setRoute] = useState(() =>
     window.location.hash.startsWith('#/student') ? 'student' : 'admin'
@@ -71,45 +84,78 @@ const [showWelcome, setShowWelcome] = useState(false)
     setPendingRequestCount(count || 0)
   }, [])
 
-  useEffect(() => {
-    supabase.auth.getSession().then(({ data }) => {
-      const adminSession = isAdminSession(data.session) ? data.session : null
-      setSession(adminSession)
-      setLoading(false)
+  // 로그인 세션을 받으면 서버 is_admin() 으로 강사 여부를 확인한 뒤에만 관리자 화면을 엽니다.
+  //   - is_admin() = true : 카카오·구글·이메일 무관하게 관리자 화면 허용 (겸용 강사)
+  //   - is_admin() = false: session 은 비워 관리자 화면을 막고, 어떤 계정으로 로그인돼 있는지만 남깁니다.
+  const applyAuthSession = useCallback(async (newSession, options = {}) => {
+    const reqId = adminCheckRef.current + 1
+    adminCheckRef.current = reqId
 
-      if (adminSession) {
-        loadMembers()
+    if (!newSession) {
+      setAdminChecking(false)
+      setSignedInUser(null)
+      setSession(null)
+      setMembers([])
+      setPendingRequestCount(0)
+      return false
+    }
+
+    setAdminChecking(true)
+    setSignedInUser(newSession.user || null)
+
+    const isAdmin = await checkIsAdmin()
+
+    // 더 최신 요청이 들어왔으면 이 결과는 버립니다. (로그아웃 · 계정 전환 경합 방지)
+    if (adminCheckRef.current !== reqId) return false
+
+    setAdminChecking(false)
+
+    if (!isAdmin) {
+      setSession(null)
+      setMembers([])
+      setPendingRequestCount(0)
+      return false
+    }
+
+    setSignedInUser(null)
+    setSession(newSession)
+    loadMembers()
+
+    if (options.welcome) {
+      const alreadyShown = sessionStorage.getItem('welcomeShown')
+
+      if (!alreadyShown) {
+        setShowWelcome(true)
+        sessionStorage.setItem('welcomeShown', 'true')
       }
-    })
+    }
 
-    
+    return true
+  }, [])
+
+  useEffect(() => {
+    let mounted = true
+
+    supabase.auth.getSession().then(async ({ data }) => {
+      await applyAuthSession(data.session || null)
+
+      if (mounted) setLoading(false)
+    })
 
     const {
       data: { subscription },
     } = supabase.auth.onAuthStateChange((event, newSession) => {
-  const adminSession = isAdminSession(newSession) ? newSession : null
-  setSession(adminSession)
+      // 최초 세션은 위 getSession() 이 처리합니다.
+      if (event === 'INITIAL_SESSION' || event === 'TOKEN_REFRESHED') return
 
-  if (adminSession) {
-    loadMembers()
+      applyAuthSession(newSession, { welcome: event === 'SIGNED_IN' })
+    })
 
-    if (event === 'SIGNED_IN') {
-  const alreadyShown =
-    sessionStorage.getItem('welcomeShown')
-
-  if (!alreadyShown) {
-    setShowWelcome(true)
-    sessionStorage.setItem('welcomeShown', 'true')
-  }
-}
-  } else {
-    setMembers([])
-    setPendingRequestCount(0)
-  }
-})
-
-    return () => subscription.unsubscribe()
-  }, [])
+    return () => {
+      mounted = false
+      subscription.unsubscribe()
+    }
+  }, [applyAuthSession])
 
   useEffect(() => {
     localStorage.setItem('currentPage', page)
@@ -218,9 +264,35 @@ console.log('합친결과:', mergedMembers)
   sessionStorage.removeItem('welcomeShown')
 
   await supabase.auth.signOut()
+  adminCheckRef.current += 1
+  setAdminChecking(false)
+  setSignedInUser(null)
+  setSession(null)
   setPendingRequestCount(0)
   setPage('home')
 }
+
+  // 강사 로그인 화면의 카카오 · 구글 로그인 (admin_users 에 등록된 소셜 계정 강사용)
+  const handleSocialAdminLogin = async (provider) => {
+    if (socialLoginLoading) return
+
+    setError('')
+    setSocialLoginError('')
+    setSocialLoginLoading(provider)
+
+    const { error: oauthError } = await supabase.auth.signInWithOAuth({
+      provider,
+      options: { redirectTo: `${window.location.origin}/` },
+    })
+
+    if (oauthError) {
+      console.error(oauthError)
+      setSocialLoginLoading('')
+      setSocialLoginError(
+        '소셜 로그인을 시작하지 못했어요. 잠시 후 다시 시도해주세요.'
+      )
+    }
+  }
 
   function exitStudentPortal() {
     if (window.location.hash.startsWith('#/student')) {
@@ -255,6 +327,27 @@ console.log('합친결과:', mergedMembers)
       회원 및 수업 관리
     </p>
 
+          {adminChecking && (
+            <div className="login-checking">강사 권한을 확인하는 중...</div>
+          )}
+
+          {signedInUser && !adminChecking && (
+            <div className="login-denied" role="status">
+              <strong>강사 권한이 없는 계정이에요</strong>
+              <span>
+                수강생 페이지에서 수업 일정과 내 수업을 이용할 수 있어요. 강사
+                화면은 admin_users 명단에 등록된 계정만 들어올 수 있어요.
+              </span>
+              <button
+                type="button"
+                className="login-denied-logout"
+                onClick={handleLogout}
+              >
+                다른 계정으로 로그인
+              </button>
+            </div>
+          )}
+
           <form onSubmit={handleLogin}>
             <label>이메일</label>
             <input
@@ -284,6 +377,46 @@ console.log('합친결과:', mergedMembers)
           <div className="login-divider">
             <span>또는</span>
           </div>
+
+          <div className="login-social-row">
+            <button
+              type="button"
+              className="login-social-button kakao"
+              onClick={() => handleSocialAdminLogin('kakao')}
+              disabled={!!socialLoginLoading}
+            >
+              <span className="login-social-icon" aria-hidden="true">
+                K
+              </span>
+              {socialLoginLoading === 'kakao'
+                ? '카카오로 이동 중...'
+                : '카카오 강사 로그인'}
+            </button>
+
+            <button
+              type="button"
+              className="login-social-button google"
+              onClick={() => handleSocialAdminLogin('google')}
+              disabled={!!socialLoginLoading}
+            >
+              <span className="login-social-icon" aria-hidden="true">
+                G
+              </span>
+              {socialLoginLoading === 'google'
+                ? '구글로 이동 중...'
+                : '구글 강사 로그인'}
+            </button>
+          </div>
+
+          <p className="login-social-hint">
+            강사 명단(admin_users)에 등록된 카카오·구글 계정만 강사
+            화면으로 들어와요. 등록된 강사는 강사 화면과 수강생 화면을 함께
+            쓸 수 있어요.
+          </p>
+
+          {socialLoginError && (
+            <div className="login-error">{socialLoginError}</div>
+          )}
 
           <button
             type="button"

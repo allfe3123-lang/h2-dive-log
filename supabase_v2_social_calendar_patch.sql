@@ -21,7 +21,7 @@
 --       → 소셜 로그인 계정(auth.uid())과 수강생 회원 1:1 연결
 --    2) admin_users + is_admin() 로 강사 테이블 접근을 관리자 계정으로 제한
 --       → 소셜 로그인 수강생(authenticated)은 회원·수업·결제·신청 테이블 직접 접근 불가
---       → 이미 있는 강사 계정(이메일/비밀번호)은 자동 등록
+--       → 이미 있는 이메일 강사 계정은 자동 등록(유지) / 카카오·구글 강사는 admin_users 에 직접 등록
 --    3) 이름+전화번호만으로 조회되던 예전 RPC 4개 삭제
 --    4) auth.uid() 기반 RPC:
 --       link_student_account(첫 1회 회원 연결, 이미 다른 계정에 연결돼 있으면 차단)
@@ -34,6 +34,12 @@
 ---
 ALTER TABLE public.lessons ADD COLUMN IF NOT EXISTS is_coaching boolean NOT NULL DEFAULT false;
 ALTER TABLE public.lessons ADD COLUMN IF NOT EXISTS max_capacity integer;
+
+-- 코칭반 기본 정원은 강사(본인) 제외 수강생 4명 — 비어 있는 기존 코칭반 일정에도 4명을 채웁니다.
+UPDATE public.lessons
+   SET max_capacity = 4
+ WHERE coalesce(is_coaching, false) = true
+   AND max_capacity IS NULL;
 
 -- 코칭반 일정은 특정 회원·수강권에 묶이지 않으므로 null을 허용합니다.
 ALTER TABLE public.lessons ALTER COLUMN member_id DROP NOT NULL;
@@ -97,7 +103,8 @@ ALTER TABLE public.members ADD COLUMN IF NOT EXISTS auth_user_id uuid UNIQUE;
 -- 4. 강사(관리자) 판별: admin_users + is_admin()
 --    - 수강생이 카카오/구글 소셜 로그인으로 authenticated 권한을 얻어도
 --      회원·수업·결제·신청 테이블에는 접근할 수 없게 합니다.
---    - 강사 계정(이메일/비밀번호 로그인)은 아래 INSERT 로 자동 등록됩니다.
+--    - 강사 계정은 admin_users 명단으로만 판정합니다 (카카오·구글·이메일 provider 무관).
+--    - 기존 이메일/비밀번호 강사 계정은 아래 INSERT 로 자동 등록(유지)됩니다.
 --    - 나중에 관리자 계정을 추가하려면:
 --        INSERT INTO public.admin_users(user_id)
 --        SELECT id FROM auth.users WHERE email = '강사이메일';
@@ -124,10 +131,8 @@ SECURITY DEFINER
 SET search_path = public, pg_temp
 AS $$
   SELECT coalesce(auth.role(), '') = 'authenticated'
-     AND (
-       EXISTS (SELECT 1 FROM public.admin_users a WHERE a.user_id = auth.uid())
-       -- 이메일/비밀번호 로그인 강사 계정 (카카오·구글 소셜 계정은 제외)
-       OR coalesce(auth.jwt() -> 'app_metadata' ->> 'provider', '') NOT IN ('', 'kakao', 'google')
+     AND EXISTS (
+       SELECT 1 FROM public.admin_users a WHERE a.user_id = auth.uid()
      );
 $$;
 
@@ -308,10 +313,7 @@ BEGIN
     RETURN jsonb_build_object('ok', true, 'already_linked', true, 'message', '이미 연결된 계정이에요.');
   END IF;
 
-  -- 강사(관리자) 계정은 수강생 회원에 연결하지 않습니다.
-  IF public.is_admin() THEN
-    RETURN jsonb_build_object('ok', false, 'code', 'admin', 'message', '강사 계정으로는 수강생 연결을 할 수 없어요. 수강생은 본인 소셜 계정으로 로그인해주세요.');
-  END IF;
+  -- 강사(관리자) 계정도 본인 회원에 연결해 수강생 화면을 함께 쓸 수 있습니다. (겸용 로그인)
 
   IF v_name = '' OR coalesce(v_phone, '') = '' THEN
     RETURN jsonb_build_object('ok', false, 'code', 'invalid_input', 'message', '이름과 전화번호를 모두 입력해주세요.');
@@ -391,7 +393,7 @@ AS $$
         'start_time', l.start_time,
         'end_time', l.end_time,
         'location', l.location,
-        'max_capacity', l.max_capacity,
+        'max_capacity', coalesce(l.max_capacity, 4),
         'enrolled_count', (
           SELECT count(*)::int
           FROM public.lesson_requests q
@@ -619,14 +621,18 @@ BEGIN
       RETURN jsonb_build_object('ok', false, 'message', '이미 신청한 코칭반 일정이에요.');
     END IF;
 
+    -- 코칭반 정원은 강사(본인) 제외 수강생 기준 · 비어 있으면 기본 4명.
+    -- 강사 개인 훈련용 더미 회원('트레이닝')의 신청은 인원수에서 뺍니다.
     SELECT count(*)
       INTO v_count
     FROM public.lesson_requests q
+    LEFT JOIN public.members qm ON qm.id = q.member_id
     WHERE q.request_type = 'coaching'
       AND q.coaching_lesson_id = p_coaching_lesson_id
-      AND q.status IN ('pending', 'approved');
+      AND q.status IN ('pending', 'approved')
+      AND NOT public._is_training_name(qm.name);
 
-    IF v_session.max_capacity IS NOT NULL AND v_count >= v_session.max_capacity THEN
+    IF v_count >= coalesce(v_session.max_capacity, 4) THEN
       RETURN jsonb_build_object('ok', false, 'message', '정원이 마감된 코칭반 일정이에요.');
     END IF;
 
@@ -1026,7 +1032,7 @@ BEGIN
           AND q.status IN ('pending', 'approved')
           AND NOT public._is_training_name(qm.name)
       )                                        AS attendee_count,
-      b.max_capacity                          AS capacity
+      coalesce(b.max_capacity, 4)             AS capacity
     FROM base b
     WHERE b.is_coaching = true
   ),

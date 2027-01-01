@@ -3680,6 +3680,128 @@ button {
   background: #e7f0ff;
 }
 
+/* ---------- 로그인 화면: 카카오·구글 강사 로그인 ---------- */
+
+.login-social-row {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.login-social-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  flex: 1;
+  min-width: 0;
+  padding: 10px 8px;
+  border: 1px solid #dcdfe4;
+  border-radius: 9px;
+  background: #fff;
+  color: #2f3542;
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.login-social-button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.login-social-button.kakao {
+  border-color: #f3d900;
+  background: #fee500;
+  color: #191919;
+}
+
+.login-social-button.kakao:hover:not(:disabled) {
+  background: #f8df00;
+}
+
+.login-social-button.google:hover:not(:disabled) {
+  background: #f5f7fa;
+}
+
+.login-social-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 5px;
+  font-size: 11px;
+  font-weight: 800;
+}
+
+.login-social-button.kakao .login-social-icon {
+  background: #191919;
+  color: #fee500;
+}
+
+.login-social-button.google .login-social-icon {
+  border: 1px solid #dcdfe4;
+  background: #fff;
+  color: #4285f4;
+  font-size: 12px;
+}
+
+.login-social-hint {
+  margin: 0 0 14px;
+  color: #9aa0a6;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.login-checking {
+  margin-bottom: 12px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: #f2f7ff;
+  color: #315fbe;
+  font-size: 13px;
+  font-weight: 600;
+  text-align: center;
+}
+
+.login-denied {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 14px;
+  padding: 12px 14px;
+  border: 1px solid #f4d7a4;
+  border-radius: 9px;
+  background: #fff8ec;
+  color: #5b4318;
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
+.login-denied strong {
+  font-size: 14px;
+  color: #8a4b08;
+}
+
+.login-denied-logout {
+  align-self: flex-start;
+  margin-top: 4px;
+  padding: 6px 10px;
+  border: 1px solid #e2c58e;
+  border-radius: 7px;
+  background: #fff;
+  color: #7a4d12;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.login-denied-logout:hover {
+  background: #fdf1dc;
+}
+
 /* ---------- 홈: 대기 신청 배너 & 바로가기 ---------- */
 
 .home-request-banner {
@@ -4879,6 +5001,232 @@ button.quick-link-card {
   padding: 13px 22px;
 }
 
+/* ---------- 일반 강습 신청: 마감(이미 다른 수업 있는) 시간대 표시 ---------- */
+
+.student-field > .student-field-hint {
+  color: #8a919c;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.45;
+}
+
+.student-session-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.student-session-button {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-width: 0;
+  padding: 10px 4px;
+  border: 1px solid #d4dbe6;
+  border-radius: 10px;
+  background: #fff;
+  color: #2f3542;
+  line-height: 1.25;
+  cursor: pointer;
+  box-sizing: border-box;
+}
+
+.student-session-button:hover:not(:disabled) {
+  border-color: #4a78df;
+  background: #f2f7ff;
+}
+
+.student-session-button.selected {
+  border-color: #3f6edb;
+  background: #3f6edb;
+  color: #fff;
+}
+
+.student-session-button.selected .student-session-time {
+  color: #e4ecff;
+}
+
+.student-session-button.is-blocked,
+.student-session-button:disabled {
+  border-color: #e1e4e8;
+  background: #efefef;
+  color: #9aa1ab;
+  cursor: not-allowed;
+  opacity: 1;
+}
+
+.student-session-name {
+  font-size: 13.5px;
+  font-weight: 800;
+}
+
+.student-session-time {
+  color: #667085;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.student-session-button.is-blocked .student-session-name,
+.student-session-button.is-blocked .student-session-time {
+  text-decoration: line-through;
+}
+
+.student-session-badge {
+  position: absolute;
+  top: -7px;
+  right: -3px;
+  padding: 1px 5px;
+  border-radius: 6px;
+  background: #c2c8d0;
+  color: #fff;
+  font-size: 9.5px;
+  font-style: normal;
+  font-weight: 800;
+  line-height: 1.4;
+  text-decoration: none;
+}
+
+.student-session-note {
+  color: #7a5314;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.45;
+  word-break: keep-all;
+}
+
+.student-key-return-note {
+  color: #5a6475;
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1.45;
+  word-break: keep-all;
+}
+
+.student-entry-options {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.student-entry-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: #4a5058;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.student-entry-check input {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: #3f6edb;
+  cursor: pointer;
+}
+
+.student-entry-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 10px;
+}
+
+.student-entry-row .student-field {
+  flex: 0 0 150px;
+}
+
+.student-entry-base {
+  padding-bottom: 11px;
+  color: #667085;
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.student-entry-advice {
+  padding: 10px 12px;
+  border: 1px solid #c9d9f6;
+  border-radius: 9px;
+  background: #f2f7ff;
+  color: #2b4f9e;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.55;
+  word-break: keep-all;
+}
+
+.student-entry-summary {
+  padding: 9px 11px;
+  border: 1px solid #d5dde9;
+  border-radius: 9px;
+  background: #f7f9fc;
+  color: #3a4352;
+  font-size: 12.5px;
+  font-weight: 700;
+  line-height: 1.5;
+  word-break: keep-all;
+}
+
+/* 안내·요약 문구를 의미 단위로 묶어 줄바꿈이 어색하지 않게 합니다. */
+.student-note-part {
+  display: inline-block;
+  white-space: nowrap;
+}
+
+.student-time-blocked-error {
+  padding: 9px 11px;
+  border: 1px solid #f3cfcc;
+  border-radius: 8px;
+  background: #fff0ef;
+  color: #c34e46;
+  font-size: 12.5px;
+  font-weight: 700;
+  line-height: 1.45;
+  word-break: keep-all;
+}
+
+.student-busy-info {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.student-busy-note {
+  display: inline-block;
+  padding: 8px 11px;
+  border: 1px solid #f0dcb4;
+  border-radius: 8px;
+  background: #fff8ec;
+  color: #7a5314;
+  font-size: 12.5px;
+  font-weight: 700;
+  line-height: 1.45;
+}
+
+.student-busy-note.loading {
+  border-color: #dce3ef;
+  background: #f5f8fd;
+  color: #5a6b86;
+}
+
+.student-busy-note.is-free {
+  border-color: #c8e7d5;
+  background: #eef9f2;
+  color: #237a48;
+}
+
+.student-busy-note.is-error {
+  border-color: #f3cfcc;
+  background: #fff0ef;
+  color: #c34e46;
+}
+
 /* 내 신청 내역 */
 
 .student-request-list {
@@ -5327,6 +5675,13 @@ button.quick-link-card {
   line-height: 1.4;
 }
 
+.student-day-exit {
+  color: #5f6f88;
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
 .student-day-card-action {
   display: flex;
   align-items: center;
@@ -5378,6 +5733,33 @@ button.quick-link-card {
 }
 
 /* 수강생 로그인 · 참가 신청 모달 */
+
+/* 달력 날짜 상세 팝업 (화면 가운데 모달) */
+
+.student-day-modal {
+  max-width: 460px;
+}
+
+.student-day-modal .student-day-header {
+  margin-bottom: 12px;
+}
+
+.student-day-modal .student-day-header .student-modal-close {
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: #f1f4f8;
+  color: #5a6270;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.student-day-modal-overlay {
+  z-index: 900;
+}
 
 .student-modal-overlay {
   position: fixed;
@@ -6961,11 +7343,20 @@ button.quick-link-card {
   flex-wrap: wrap;
   gap: 6px 14px;
 
-  margin: 0 0 10px;
+  margin: 0 0 6px;
   padding: 0 4px;
 
   font-size: 12px;
   line-height: 1.3;
+}
+
+.student-calendar-rule {
+  margin: 0 0 10px;
+  padding: 0 4px;
+  color: #7b8494;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.4;
 }
 
 .student-legend-chip {
@@ -7097,8 +7488,23 @@ button.quick-link-card {
     font-size: 11.5px;
   }
 
+  .student-calendar-rule {
+    font-size: 10.5px;
+    padding: 0 2px;
+  }
+
   .student-day-card-top {
+    flex-wrap: wrap;
     gap: 8px;
+  }
+
+  .student-day-card-main {
+    flex: 1 1 100%;
+  }
+
+  .student-day-card-action {
+    width: 100%;
+    justify-content: flex-end;
   }
 
   .student-day-notice {
@@ -7512,5 +7918,146 @@ button.quick-link-card {
   .student-past-body {
     flex-basis: 100%;
     order: 3;
+  }
+}
+
+/* 달력 날짜 상세 팝업은 모바일에서도 화면 가운데에 띄웁니다 (다른 모달의 모바일 하단 시트 스타일보다 우선) */
+.student-modal-overlay.student-day-modal-overlay {
+  align-items: center;
+  padding: 16px;
+}
+
+.student-modal.student-day-modal {
+  max-width: 440px;
+  max-height: calc(100vh - 32px);
+  padding: 20px 18px;
+  border-radius: 18px;
+}
+
+/* =========================
+   강사용 · 강습별 풀장비 수령 체크
+========================= */
+
+.gear-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+
+  padding: 5px 9px;
+
+  border: 1px solid #dfe3e8;
+  border-radius: 8px;
+
+  background: #fff;
+  color: #7c848e;
+
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.2;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.gear-toggle:hover {
+  border-color: #c3ccd6;
+  color: #4b535c;
+}
+
+.gear-toggle.on {
+  background: #e4f7f1;
+  border-color: #a9e3d1;
+  color: #0d7a62;
+}
+
+.gear-toggle:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.gear-cell {
+  white-space: nowrap;
+}
+
+/* 개인레슨 · 코칭반 모바일 카드의 풀장비 버튼 줄 */
+.mobile-gear-row {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 10px;
+}
+
+/* 수업 수정 모달 · 참가자별 풀장비 받음 체크 */
+.participant-gear-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex: 0 0 auto;
+
+  padding: 7px 9px;
+
+  border: 1px solid #dfe3e8;
+  border-radius: 8px;
+
+  background: #fff;
+  color: #6f7781;
+
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.participant-gear-check input {
+  width: 15px;
+  height: 15px;
+  margin: 0;
+  accent-color: #0f8a70;
+}
+
+.participant-gear-check.on {
+  background: #e4f7f1;
+  border-color: #a9e3d1;
+  color: #0d7a62;
+}
+
+/* 그룹레슨 모바일 카드: 학생 정보 아래(이름 · 수강권 밑)에 풀장비 버튼 */
+.mobile-group-member > div > .mobile-member-gear {
+  display: flex;
+  margin-top: 5px;
+}
+
+/* 강사 스케줄 표: 풀장비 열이 생겨도 이름·장소가 글자 중간에서 줄바뀌지 않게 */
+@media (min-width: 769px) {
+  .schedule-lesson-table th,
+  .schedule-lesson-table td {
+    padding-left: 7px;
+    padding-right: 7px;
+    white-space: nowrap;
+  }
+
+  .schedule-lesson-table td:last-child {
+    white-space: normal;
+    min-width: 150px;
+  }
+}
+
+@media (max-width: 768px) {
+  .mobile-group-member {
+    align-items: flex-start;
+  }
+
+  .mobile-group-member .gear-toggle {
+    padding: 4px 8px;
+    font-size: 11px;
+  }
+
+  .mobile-gear-row .gear-toggle {
+    padding: 6px 10px;
+    font-size: 12px;
+  }
+
+  .participant-gear-check {
+    padding: 8px 8px;
+    font-size: 11px;
   }
 }

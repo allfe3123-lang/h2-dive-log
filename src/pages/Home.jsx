@@ -6,6 +6,7 @@ import {
   getKstDateString,
   weekdayOf,
 } from '../utils/kst'
+import { isTrainingMemberName } from '../utils/coaching'
 async function handleFullBackup() {
   try {
     const tables = [
@@ -146,10 +147,79 @@ async function handleFullBackup() {
 function Home({ members, setPage, pendingRequestCount = 0 }) {
   const [lessons, setLessons] = useState([])
   const [loading, setLoading] = useState(true)
+  // 풀장비 수령 체크 저장 중인 lesson id (두 번 눌림 방지)
+  const [gearPendingIds, setGearPendingIds] = useState([])
 
   useEffect(() => {
     loadLessons()
   }, [])
+
+  // 풀장비 수령 체크 (강사용 · 원탭 토글) — 스케줄 화면과 같은 lessons.gear_received
+  async function toggleGearReceived(lesson) {
+    if (!lesson?.id) return
+
+    const id = String(lesson.id)
+
+    if (gearPendingIds.includes(id)) return
+
+    const nextValue = lesson.gear_received !== true
+
+    const applyLocal = (value) => {
+      setLessons((prev) =>
+        prev.map((item) =>
+          String(item.id) === id ? { ...item, gear_received: value } : item
+        )
+      )
+    }
+
+    setGearPendingIds((prev) => [...prev, id])
+    applyLocal(nextValue)
+
+    const { error } = await supabase
+      .from('lessons')
+      .update({ gear_received: nextValue })
+      .eq('id', lesson.id)
+
+    if (error) {
+      console.error(error)
+      applyLocal(!nextValue)
+
+      const message = String(error.message || '')
+      const isColumnError =
+        error.code === '42703' ||
+        error.code === 'PGRST204' ||
+        message.toLowerCase().includes('gear_received')
+
+      if (isColumnError) {
+        alert(
+          '풀장비 체크는 DB 업데이트가 먼저 필요해요.\nSupabase SQL Editor에서 supabase_v2_lesson_gear_check.sql 을 실행해주세요.'
+        )
+      } else {
+        alert(`풀장비 체크 저장 실패: ${message || '알 수 없는 오류'}`)
+      }
+    }
+
+    setGearPendingIds((prev) => prev.filter((item) => item !== id))
+  }
+
+  function renderGearToggle(lesson) {
+    const checked = lesson?.gear_received === true
+    const pending = gearPendingIds.includes(String(lesson?.id))
+
+    return (
+      <button
+        type="button"
+        className={`gear-toggle${checked ? ' on' : ''}`}
+        aria-pressed={checked}
+        aria-label={`${checked ? '받음' : '안 받음'} · 풀장비`}
+        title={checked ? '눌러서 체크 해제' : '눌러서 풀장비 받음 체크'}
+        disabled={pending}
+        onClick={() => toggleGearReceived(lesson)}
+      >
+        {checked ? '✓ 풀장비' : '☐ 풀장비'}
+      </button>
+    )
+  }
 
   async function loadLessons() {
     setLoading(true)
@@ -373,6 +443,7 @@ function Home({ members, setPage, pendingRequestCount = 0 }) {
                   <th>장소</th>
                   <th>수강권</th>
                   <th>상태</th>
+                  <th>풀장비</th>
                   <th>직전 특이사항</th>
                 </tr>
               </thead>
@@ -425,6 +496,12 @@ function Home({ members, setPage, pendingRequestCount = 0 }) {
                       >
                         {getStatusText(lesson.status)}
                       </span>
+                    </td>
+
+                    <td className="gear-cell">
+                      {isTrainingMemberName(lesson.members?.name)
+                        ? '-'
+                        : renderGearToggle(lesson)}
                     </td>
 
                     <td>

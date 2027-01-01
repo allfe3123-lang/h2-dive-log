@@ -3,7 +3,7 @@ import { supabase } from '../supabase'
 import Referrals from './Referrals'
 import { formatKstDateTime } from '../utils/kst'
 
-const POOL_LOCATIONS = ['시흥', '용인', '일산', '잠실', '성남', '가평', '부천']
+const POOL_LOCATIONS = ['시흥', '용인', '오산', '일산', '잠실', '성남', '가평', '부천']
 
 const START_TIMES = [
   '07:00', '07:30',

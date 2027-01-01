@@ -2,8 +2,13 @@ import { useEffect, useState } from 'react'
 import { supabase } from '../supabase'
 import MonthCalendar from '../components/MonthCalendar'
 import { getKstDateString, getKstMonthDate } from '../utils/kst'
+import {
+  DEFAULT_COACHING_CAPACITY,
+  coachingCapacityOf,
+  isTrainingMemberName,
+} from '../utils/coaching'
 
-const POOL_LOCATIONS = ['시흥', '용인', '일산', '잠실', '성남', '가평', '부천']
+const POOL_LOCATIONS = ['시흥', '용인', '오산', '일산', '잠실', '성남', '가평', '부천']
 
 const COACHING_START_TIMES = [
   '07:00', '07:30',
@@ -75,6 +80,8 @@ const BASE_LESSON_TYPES = ['개인레슨', '체험수업', '기타']
 function Schedule({ loadMembers }) {
   const [lessons, setLessons] = useState([])
   const [members, setMembers] = useState([])
+  // 풀장비 수령 체크 저장 중인 lesson id (두 번 눌림 방지)
+  const [gearPendingIds, setGearPendingIds] = useState([])
 
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
@@ -104,7 +111,7 @@ function Schedule({ loadMembers }) {
     start_time: '',
     end_time: '',
     location: '',
-    max_capacity: '',
+    max_capacity: DEFAULT_COACHING_CAPACITY,
     memo: '',
   })
 
@@ -182,6 +189,92 @@ function Schedule({ loadMembers }) {
     }
 
     setLoading(false)
+  }
+
+  // =========================
+  // 풀장비 수령 체크 (강사용 · 원탭 토글)
+  //   - lessons.gear_received 컬럼에 저장합니다. (기본 false)
+  //   - 그룹레슨은 수강생마다 lessons 행이 하나씩 있어 학생별로 따로 체크됩니다.
+  //   - 누르면 화면에 먼저 반영하고, 저장 실패 시 되돌립니다.
+  // =========================
+
+  // 풀장비 컬럼(SQL 패치)을 아직 만들지 않은 DB에서 나는 에러인지 판별
+  function isGearColumnError(error) {
+    const message = String(error?.message || '')
+
+    return (
+      error?.code === '42703' ||
+      error?.code === 'PGRST204' ||
+      message.toLowerCase().includes('gear_received')
+    )
+  }
+
+  function showGearColumnGuide() {
+    alert(
+      '풀장비 체크는 DB 업데이트가 먼저 필요해요.\nSupabase SQL Editor에서 supabase_v2_lesson_gear_check.sql 을 실행해주세요.'
+    )
+  }
+
+  async function toggleGearReceived(lesson) {
+    if (!lesson?.id) return
+
+    const id = String(lesson.id)
+
+    if (gearPendingIds.includes(id)) return
+
+    const nextValue = lesson.gear_received !== true
+
+    const applyLocal = (value) => {
+      setLessons((prev) =>
+        prev.map((item) =>
+          String(item.id) === id ? { ...item, gear_received: value } : item
+        )
+      )
+    }
+
+    setGearPendingIds((prev) => [...prev, id])
+    applyLocal(nextValue)
+
+    const { error } = await supabase
+      .from('lessons')
+      .update({ gear_received: nextValue })
+      .eq('id', lesson.id)
+
+    if (error) {
+      console.error(error)
+      applyLocal(!nextValue)
+
+      if (isGearColumnError(error)) {
+        showGearColumnGuide()
+      } else {
+        alert(`풀장비 체크 저장 실패: ${error.message || '알 수 없는 오류'}`)
+      }
+    }
+
+    setGearPendingIds((prev) => prev.filter((item) => item !== id))
+  }
+
+  // 미체크: ☐ 풀장비 (회색 아웃라인) · 체크됨: ✓ 풀장비 (틸 배지)
+  function renderGearToggle(lesson) {
+    const checked = lesson?.gear_received === true
+    const pending = gearPendingIds.includes(String(lesson?.id))
+
+    return (
+      <button
+        type="button"
+        className={`gear-toggle${checked ? ' on' : ''}`}
+        aria-pressed={checked}
+        aria-label={`${checked ? '받음' : '안 받음'} · 풀장비`}
+        title={checked ? '눌러서 체크 해제' : '눌러서 풀장비 받음 체크'}
+        disabled={pending}
+        onClick={(event) => {
+          event.stopPropagation()
+          toggleGearReceived(lesson)
+        }}
+      >
+        {checked ? '✓ 풀장비' : '☐ 풀장비'}
+      </button>
+    )
   }
 
   // =========================
@@ -285,12 +378,17 @@ function Schedule({ loadMembers }) {
     setAllMembers(data || [])
   }
 
+  // 코칭반 신청자 중 강사 개인 훈련용 더미 회원('트레이닝')은 정원에서 제외합니다.
   function getCoachingRequestsFor(lessonId) {
-    return coachingRequests.filter(
-      (request) =>
-        String(request.coaching_lesson_id) === String(lessonId) &&
-        ['pending', 'approved'].includes(request.status)
-    )
+    return coachingRequests.filter((request) => {
+      if (String(request.coaching_lesson_id) !== String(lessonId)) return false
+      if (!['pending', 'approved'].includes(request.status)) return false
+
+      const member = getMemberInfo(request.member_id)
+      if (member && isTrainingMemberName(member.name)) return false
+
+      return true
+    })
   }
 
   // =========================
@@ -451,6 +549,7 @@ function Schedule({ loadMembers }) {
         existingId: row.id,
         member_id: memberId,
         registration_id: registrationId,
+        gear_received: row.gear_received === true,
       }
     })
 
@@ -534,6 +633,7 @@ function Schedule({ loadMembers }) {
           existingId: null,
           member_id: String(pickMemberId),
           registration_id: defaultRegistrationId,
+          gear_received: false,
         },
       ],
     }))
@@ -554,6 +654,15 @@ function Schedule({ loadMembers }) {
       ...prev,
       participants: prev.participants.map((item) =>
         item.key === key ? { ...item, registration_id: registrationId } : item
+      ),
+    }))
+  }
+
+  function changeParticipantGear(key, checked) {
+    setForm((prev) => ({
+      ...prev,
+      participants: prev.participants.map((item) =>
+        item.key === key ? { ...item, gear_received: checked } : item
       ),
     }))
   }
@@ -675,6 +784,7 @@ function Schedule({ loadMembers }) {
               ...lessonData,
               registration_id: Number(item.registration_id),
               group_id: targetGroupId,
+              gear_received: item.gear_received === true,
             })
             .eq('id', item.existingId)
 
@@ -690,6 +800,7 @@ function Schedule({ loadMembers }) {
             status: 'scheduled',
             count_deducted: false,
             is_coaching: false,
+            gear_received: item.gear_received === true,
           }))
 
           const { error } = await supabase.from('lessons').insert(rows)
@@ -717,6 +828,7 @@ function Schedule({ loadMembers }) {
           group_id: groupId,
           status: 'scheduled',
           count_deducted: false,
+          gear_received: item.gear_received === true,
         }))
 
         const { error } = await supabase.from('lessons').insert(groupLessonRows)
@@ -736,6 +848,7 @@ function Schedule({ loadMembers }) {
             group_id: null,
             status: 'scheduled',
             count_deducted: false,
+            gear_received: participant.gear_received === true,
           },
         ])
 
@@ -751,7 +864,11 @@ function Schedule({ loadMembers }) {
     } catch (error) {
       console.error(error)
 
-      alert(`수업 저장 실패: ${error.message || '알 수 없는 오류'}`)
+      if (isGearColumnError(error)) {
+        showGearColumnGuide()
+      } else {
+        alert(`수업 저장 실패: ${error.message || '알 수 없는 오류'}`)
+      }
     } finally {
       setSaving(false)
     }
@@ -900,7 +1017,7 @@ if (loadMembers) {
         start_time: lesson.start_time ? lesson.start_time.slice(0, 5) : '',
         end_time: lesson.end_time ? lesson.end_time.slice(0, 5) : '',
         location: knownLocation ? location : location ? '기타' : '',
-        max_capacity: lesson.max_capacity ?? '',
+        max_capacity: lesson.max_capacity ?? DEFAULT_COACHING_CAPACITY,
         memo: lesson.memo || '',
       })
     } else {
@@ -911,7 +1028,7 @@ if (loadMembers) {
         start_time: '',
         end_time: '',
         location: '',
-        max_capacity: '',
+        max_capacity: DEFAULT_COACHING_CAPACITY,
         memo: '',
       })
     }
@@ -978,11 +1095,13 @@ if (loadMembers) {
       return
     }
 
-    const capacity = coachingForm.max_capacity
-      ? Number(coachingForm.max_capacity)
-      : null
+    // 코칭반 정원은 강사(본인) 제외 수강생 기준 — 비워두면 기본 4명
+    const capacity =
+      coachingForm.max_capacity === '' || coachingForm.max_capacity == null
+        ? DEFAULT_COACHING_CAPACITY
+        : Number(coachingForm.max_capacity)
 
-    if (capacity !== null && (!Number.isFinite(capacity) || capacity < 1)) {
+    if (!Number.isFinite(capacity) || capacity < 1) {
       alert('정원은 1명 이상 숫자로 입력해주세요.')
       return
     }
@@ -1174,7 +1293,7 @@ const coachingLessonsForRoster = lessons
           let badgeText = ''
 
           if (coachingLesson) {
-            badgeText = `코칭 ${coachingCount}${lesson.max_capacity ? `/${lesson.max_capacity}` : ''}`
+            badgeText = `코칭 ${coachingCount}/${coachingCapacityOf(lesson)}`
           } else if (groupCount > 1) {
             badgeText = `${groupCount}명`
           } else if (trainingLesson) {
@@ -1385,6 +1504,21 @@ const coachingLessonsForRoster = lessons
                             </option>
                           ))}
                         </select>
+
+                        <label
+                          className={`participant-gear-check${item.gear_received ? ' on' : ''}`}
+                          title="이 강습생이 풀장비를 받았는지 체크"
+                        >
+                          <input
+                            type="checkbox"
+                            checked={item.gear_received === true}
+                            onChange={(e) =>
+                              changeParticipantGear(item.key, e.target.checked)
+                            }
+                            aria-label={`${getParticipantName(item.member_id)} 풀장비 받음`}
+                          />
+                          풀장비 받음
+                        </label>
 
                         <button
                           type="button"
@@ -1694,7 +1828,7 @@ const coachingLessonsForRoster = lessons
             </div>
 
             <div className="form-field">
-              <label>정원 (명)</label>
+              <label>정원 (강사 제외, 명)</label>
 
               <input
                 type="number"
@@ -1702,11 +1836,11 @@ const coachingLessonsForRoster = lessons
                 name="max_capacity"
                 value={coachingForm.max_capacity}
                 onChange={handleCoachingChange}
-                placeholder="비워두면 정원 제한 없음"
+                placeholder={`기본 ${DEFAULT_COACHING_CAPACITY}명`}
               />
 
               <small className="form-help">
-                수강생 화면에 현재 신청 인원 / 정원으로 표시됩니다.
+                강사(본인)는 세지 않고 수강생만 셉니다. 기본 {DEFAULT_COACHING_CAPACITY}명이에요.
               </small>
             </div>
 
@@ -1904,8 +2038,8 @@ const coachingLessonsForRoster = lessons
 
           {coachingLesson && (
             <span className="mobile-group-badge">
-              코칭반 {coachingRequestsForLesson.length}명
-              {lesson.max_capacity ? ` / 정원 ${lesson.max_capacity}명` : ''}
+              코칭반 {coachingRequestsForLesson.length}명 / 정원{' '}
+              {coachingCapacityOf(lesson)}명 (강사 제외)
             </span>
           )}
 
@@ -1947,8 +2081,8 @@ const coachingLessonsForRoster = lessons
       {coachingLesson ? (
         <div className="mobile-group-members">
           <span className="mobile-group-title">
-            신청자 {coachingRequestsForLesson.length}명
-            {lesson.max_capacity ? ` / 정원 ${lesson.max_capacity}명` : ''}
+            신청자 {coachingRequestsForLesson.length}명 / 정원{' '}
+            {coachingCapacityOf(lesson)}명 (강사 제외)
           </span>
 
           {coachingRequestsForLesson.length === 0 ? (
@@ -1992,6 +2126,12 @@ const coachingLessonsForRoster = lessons
         <span>
           {groupMember.registrations?.ticket_name || '수강권 없음'}
         </span>
+
+        {!isTrainingLesson(groupMember) && (
+          <div className="mobile-member-gear">
+            {renderGearToggle(groupMember)}
+          </div>
+        )}
       </div>
 
       <div className="group-member-status-area">
@@ -2040,6 +2180,13 @@ const coachingLessonsForRoster = lessons
                 ?.ticket_name || '-'}
             </strong>
           </div>
+        </div>
+      )}
+
+      {/* 풀장비 수령 체크 (강사용) — 개인레슨 · 코칭반은 강습 1건에 버튼 1개 */}
+      {!isGroup && !isTrainingLesson(lesson) && (
+        <div className="mobile-gear-row">
+          {renderGearToggle(lesson)}
         </div>
       )}
 
@@ -2120,10 +2267,8 @@ const coachingLessonsForRoster = lessons
                       </strong>
 
                       <span>
-                        📍 {lesson.location || '-'} · 신청 {roster.length}명
-                        {lesson.max_capacity
-                          ? ` / 정원 ${lesson.max_capacity}명`
-                          : ''}
+                        📍 {lesson.location || '-'} · 신청 {roster.length}명 / 정원{' '}
+                        {coachingCapacityOf(lesson)}명 (강사 제외)
                       </span>
                     </div>
 
@@ -2214,7 +2359,7 @@ const coachingLessonsForRoster = lessons
           </div>
         ) : (
           <div className="member-table-wrap">
-            <table className="member-table">
+            <table className="member-table schedule-lesson-table">
               <thead>
                 <tr>
                   <th>날짜</th>
@@ -2224,6 +2369,7 @@ const coachingLessonsForRoster = lessons
                   <th>장소</th>
                   <th>수강권</th>
                   <th>상태</th>
+                  <th>풀장비</th>
                   <th>관리</th>
                 </tr>
               </thead>
@@ -2269,7 +2415,7 @@ const coachingLessonsForRoster = lessons
 
                       <td>
                         {isCoachingLesson(lesson)
-                          ? `${getCoachingRequestsFor(lesson.id).length}명 신청${lesson.max_capacity ? ` / 정원 ${lesson.max_capacity}명` : ''}`
+                          ? `${getCoachingRequestsFor(lesson.id).length}명 신청 / 정원 ${coachingCapacityOf(lesson)}명 (강사 제외)`
                           : lesson.registrations?.ticket_name || '-'}
                       </td>
 
@@ -2283,6 +2429,12 @@ const coachingLessonsForRoster = lessons
                             lesson.status
                           )}
                         </span>
+                      </td>
+
+                      <td className="gear-cell">
+                        {isTrainingLesson(lesson)
+                          ? '-'
+                          : renderGearToggle(lesson)}
                       </td>
 
                       <td>
