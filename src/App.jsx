@@ -319,7 +319,11 @@ console.log('합친결과:', mergedMembers)
      <div className="login-page">
   <div className="login-box">
     <div className="login-brand">
-      <span className="login-brand-icon">🤿</span>
+      <img
+        className="login-brand-logo"
+        src="/logo-2h.png"
+        alt="2H FREEDIVING 로고"
+      />
       <h1>상혁쌤 강습관리</h1>
     </div>
 
@@ -438,7 +442,11 @@ console.log('합친결과:', mergedMembers)
     {showWelcome && (
       <div className="welcome-overlay">
         <div className="welcome-popup">
-          <div className="welcome-icon">🤿</div>
+          <img
+            className="welcome-icon welcome-logo"
+            src="/logo-2h-mark.png"
+            alt="2H 프리다이빙 로고"
+          />
 
           <h2>오늘도 화이팅!</h2>
           <p>토랑해토랑아 💙</p>

@@ -421,9 +421,14 @@ function StudentPortal({ onExit }) {
     if (!silent) setScheduleLoading(false)
   }, [])
 
+  // v9: 로그인 전에는 공개 일정(get_public_schedule_summary)을 아예 부르지 않습니다.
+  //   - 로그인(session)이 확인돼 달력 화면이 열릴 때만 불러옵니다.
+  //   - 로그아웃하면 handleLogout 에서 들고 있던 일정을 비웁니다.
   useEffect(() => {
+    if (!authUser) return
+
     loadSchedule(calendarDate)
-  }, [calendarDate, loadSchedule])
+  }, [authUser, calendarDate, loadSchedule])
 
   // =========================
   // 희망 날짜 하루 일정 → 신청 불가 시간대 계산용
@@ -434,7 +439,7 @@ function StudentPortal({ onExit }) {
   useEffect(() => {
     const date = lessonForm.date
 
-    if (!date) {
+    if (!authUser || !date) {
       setDayBusyItems([])
       setDayBusyError('')
       setDayBusyLoading(false)
@@ -468,7 +473,7 @@ function StudentPortal({ onExit }) {
     return () => {
       cancelled = true
     }
-  }, [lessonForm.date, activeTab])
+  }, [authUser, lessonForm.date, activeTab])
 
   // =========================
   // 내 정보 불러오기 (auth.uid() 기준 my_student_summary)
@@ -1303,6 +1308,13 @@ function StudentPortal({ onExit }) {
     setNotifLoading(false)
     setNotifBusy(false)
     notifSignatureRef.current = ''
+    // v9: 로그아웃 후 다른 계정으로 로그인했을 때 이전 계정의 공개 일정이 남지 않게 비웁니다.
+    setScheduleItems([])
+    setScheduleError('')
+    setScheduleLoading(true)
+    setDayBusyItems([])
+    setDayBusyError('')
+    setDayBusyLoading(false)
   }
 
   // =========================
@@ -2444,18 +2456,140 @@ function StudentPortal({ onExit }) {
   // 달력 날짜 상세 팝업 열림 여부 (날짜 셀을 누르면 바로 팝업으로 뜸)
   const dayPopupOpen = Boolean(selectedDate) && activeTab === 'calendar'
 
+  const studentBrandNode = (
+    <div className="student-brand">
+      <img
+        className="student-brand-icon"
+        src="/logo-2h-mark.png"
+        alt="2H 프리다이빙 로고"
+      />
+
+      <div>
+        <strong>2H 프리다이빙</strong>
+        <span>수업 일정 · 참가 신청</span>
+      </div>
+    </div>
+  )
+
+  // 카카오 · 구글 소셜 로그인 버튼 (로그인 첫 화면 · 로그인 모달 공용)
+  function renderSocialLoginButtons() {
+    return (
+      <div className="student-social-buttons">
+        <button
+          type="button"
+          className="student-social-button kakao"
+          onClick={() => handleSocialLogin('kakao')}
+          disabled={!!oauthLoading}
+        >
+          <span className="student-social-icon" aria-hidden="true">
+            K
+          </span>
+          {oauthLoading === 'kakao'
+            ? '카카오로 이동 중...'
+            : '카카오로 로그인'}
+        </button>
+
+        <button
+          type="button"
+          className="student-social-button google"
+          onClick={() => handleSocialLogin('google')}
+          disabled={!!oauthLoading}
+        >
+          <span className="student-social-icon" aria-hidden="true">
+            G
+          </span>
+          {oauthLoading === 'google'
+            ? 'Google로 이동 중...'
+            : 'Google로 로그인'}
+        </button>
+      </div>
+    )
+  }
+
+  // =========================
+  // v9 · 로그인 화면 먼저 표시
+  //   - 세션 확인 중: 잠깐 안내만 보여줍니다.
+  //     (로그인한 학생에게 로그인 카드가 스쳐 보이지 않게)
+  //   - 비로그인: 달력 · 탭바 · 수업 일정 없이 수강생 로그인 카드만 먼저 보여줍니다.
+  //     달력 일정(get_public_schedule_summary)도 로그인 전에는 부르지 않습니다.
+  // =========================
+  if (!authChecked) {
+    return (
+      <div className="student-page student-login-page">
+        <header className="student-topbar">
+          <div className="student-topbar-inner">{studentBrandNode}</div>
+        </header>
+
+        <main className="student-main student-login-main">
+          <div className="student-auth-checking" role="status">
+            로그인 상태를 확인하는 중...
+          </div>
+        </main>
+      </div>
+    )
+  }
+
+  if (!authUser) {
+    return (
+      <div className="student-page student-login-page">
+        <header className="student-topbar">
+          <div className="student-topbar-inner">{studentBrandNode}</div>
+        </header>
+
+        <main className="student-main student-login-main">
+          <section
+            className="student-login-card student-login-first"
+            aria-labelledby="student-login-title"
+          >
+            <img
+              className="student-login-logo"
+              src="/logo-2h.png"
+              alt="2H FREEDIVING 로고"
+            />
+
+            <h1 id="student-login-title">수강생 로그인</h1>
+
+            <p className="student-login-desc">
+              카카오 또는 구글 계정으로 로그인하면
+              <br />
+              수업 일정과 내 수업을 볼 수 있어요.
+            </p>
+
+            {renderSocialLoginButtons()}
+
+            {loginError && (
+              <div className="student-error" role="alert">
+                {loginError}
+              </div>
+            )}
+
+            <p className="student-login-help">
+              처음 로그인하면 이름 + 전화번호로 강사에게 등록된 수강생 정보와
+              한 번만 연결해요. 아직 등록 전이라면 강사(2H 프리다이빙)에게 먼저
+              연락해주세요.
+            </p>
+
+            <div className="student-login-switch">
+              <span>강사이신가요?</span>
+              <button
+                type="button"
+                className="student-login-switch-button"
+                onClick={onExit}
+              >
+                강사 로그인
+              </button>
+            </div>
+          </section>
+        </main>
+      </div>
+    )
+  }
+
   return (
     <div className="student-page">
       <header className="student-topbar">
         <div className="student-topbar-inner">
-          <div className="student-brand">
-            <span className="student-brand-icon">🤿</span>
-
-            <div>
-              <strong>2H 프리다이빙</strong>
-              <span>수업 일정 · 참가 신청</span>
-            </div>
-          </div>
+          {studentBrandNode}
 
           <div className="student-topbar-actions">
             {portal && (
@@ -2477,23 +2611,13 @@ function StudentPortal({ onExit }) {
               </button>
             )}
 
-            {authUser ? (
-              <button
-                type="button"
-                className="student-text-button"
-                onClick={handleLogout}
-              >
-                로그아웃
-              </button>
-            ) : (
-              <button
-                type="button"
-                className="student-text-button"
-                onClick={openLogin}
-              >
-                수강생 로그인
-              </button>
-            )}
+            <button
+              type="button"
+              className="student-text-button"
+              onClick={handleLogout}
+            >
+              로그아웃
+            </button>
 
             <button
               type="button"
@@ -2656,23 +2780,6 @@ function StudentPortal({ onExit }) {
               </button>
             </div>
           )}
-
-        {authChecked && !authUser && (
-          <div className="student-login-banner">
-            <div className="student-account-text">
-              <strong>달력에서 수업 일정을 확인하고 참가 신청하세요</strong>
-              <span>카카오 · 구글 계정으로 로그인하면 돼요.</span>
-            </div>
-
-            <button
-              type="button"
-              className="student-primary-button small"
-              onClick={openLogin}
-            >
-              수강생 로그인
-            </button>
-          </div>
-        )}
 
         {(error || notice) && (
           <div
@@ -4004,35 +4111,7 @@ function StudentPortal({ onExit }) {
                 : '내 수강권과 신청 내역을 볼 수 있어요.'}
             </p>
 
-            <div className="student-social-buttons">
-              <button
-                type="button"
-                className="student-social-button kakao"
-                onClick={() => handleSocialLogin('kakao')}
-                disabled={!!oauthLoading}
-              >
-                <span className="student-social-icon" aria-hidden="true">
-                  K
-                </span>
-                {oauthLoading === 'kakao'
-                  ? '카카오로 이동 중...'
-                  : '카카오로 로그인'}
-              </button>
-
-              <button
-                type="button"
-                className="student-social-button google"
-                onClick={() => handleSocialLogin('google')}
-                disabled={!!oauthLoading}
-              >
-                <span className="student-social-icon" aria-hidden="true">
-                  G
-                </span>
-                {oauthLoading === 'google'
-                  ? 'Google로 이동 중...'
-                  : 'Google로 로그인'}
-              </button>
-            </div>
+            {renderSocialLoginButtons()}
 
             {loginError && <div className="student-error">{loginError}</div>}
 

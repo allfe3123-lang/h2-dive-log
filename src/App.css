@@ -2141,11 +2141,6 @@ input {
   margin-bottom: 10px;
 }
 
-.login-brand-icon {
-  font-size: 30px;
-  line-height: 1;
-}
-
 .login-brand h1 {
   margin: 0;
   color: #2f3542;
@@ -4432,17 +4427,13 @@ button.quick-link-card {
 }
 
 .student-brand-icon {
-  display: flex;
-  align-items: center;
-  justify-content: center;
+  display: block;
   flex-shrink: 0;
 
   width: 42px;
   height: 42px;
 
-  border-radius: 12px;
-  background: #eef4ff;
-  font-size: 24px;
+  object-fit: contain;
 }
 
 .student-brand > div {
@@ -4510,12 +4501,6 @@ button.quick-link-card {
   box-shadow: 0 14px 40px rgba(40, 50, 70, 0.08);
 
   text-align: center;
-}
-
-.student-login-icon {
-  margin-bottom: 10px;
-  font-size: 42px;
-  line-height: 1;
 }
 
 .student-login-card h1 {
@@ -5350,8 +5335,6 @@ button.quick-link-card {
   .student-brand-icon {
     width: 36px;
     height: 36px;
-    border-radius: 10px;
-    font-size: 20px;
   }
 
   .student-main {
@@ -7972,4 +7955,137 @@ button.quick-link-card {
 /* 코칭반 행은 은은한 청록 배경 (hover 시에는 기본 hover 색이 우선) */
 .member-table tr.coaching-row {
   background: #f4fbf8;
+}
+
+/* =========================
+   수강생 로그인 먼저 화면 (v9)
+   — 비로그인으로 /#/student 에 들어오면 달력 대신 이 로그인 카드만 먼저 보여줍니다.
+========================= */
+
+.student-page.student-login-page {
+  display: flex;
+  flex-direction: column;
+}
+
+.student-login-page .student-login-main {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  box-sizing: border-box;
+  padding-top: 28px;
+  padding-bottom: 40px;
+}
+
+.student-login-page .student-login-card {
+  width: 100%;
+  margin: 0 auto;
+  box-sizing: border-box;
+}
+
+.student-login-first .student-login-desc {
+  margin: 10px 0 22px;
+}
+
+.student-login-first .student-social-buttons {
+  margin-bottom: 16px;
+}
+
+.student-login-first .student-error {
+  margin-bottom: 14px;
+  text-align: left;
+}
+
+.student-login-first .student-login-help {
+  margin: 16px 0 0;
+  text-align: left;
+}
+
+.student-login-switch {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 18px;
+  padding-top: 16px;
+  border-top: 1px solid #eef1f5;
+  color: #8a9098;
+  font-size: 13px;
+}
+
+.student-login-switch-button {
+  padding: 7px 12px;
+  border: 0;
+  border-radius: 8px;
+  background: #f1f4f8;
+  color: #4a5058;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.student-login-switch-button:hover {
+  background: #e6ebf3;
+  color: #2f3542;
+}
+
+.student-login-main .student-auth-checking {
+  margin: auto;
+  color: #8a9098;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+/* =========================
+   2H FREEDIVING 로고 교체 (v9)
+   - 큰 로고(전체 버전): /logo-2h.png  (로그인 화면)
+   - 작은 머리표(원형 심볼만): /logo-2h-mark.png  (상단바 · 사이드바 · 웰컴 · 파비콘)
+========================= */
+
+.student-login-logo {
+  display: block;
+  width: 150px;
+  height: 150px;
+  margin: 0 auto 6px;
+  object-fit: contain;
+}
+
+.login-brand {
+  flex-direction: column;
+  gap: 10px;
+}
+
+.login-brand-logo {
+  display: block;
+  width: 136px;
+  height: 136px;
+  margin: 0 auto;
+  object-fit: contain;
+}
+
+.welcome-icon.welcome-logo {
+  display: block;
+  width: 76px;
+  height: 76px;
+  margin: 0 auto 12px;
+  object-fit: contain;
+}
+
+.sidebar .brand-logo {
+  border-radius: 0;
+  background: transparent;
+}
+
+@media (max-width: 768px) {
+  .student-login-logo {
+    width: 128px;
+    height: 128px;
+  }
+
+  .login-brand-logo {
+    width: 116px;
+    height: 116px;
+  }
 }

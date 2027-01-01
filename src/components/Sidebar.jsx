@@ -9,7 +9,7 @@ function Sidebar({ page, setPage, handleLogout, pendingRequestCount = 0 }) {
       <aside className="sidebar">
         <div className="brand">
           <div className="brand-logo">
-            🤿
+            <img src="/logo-2h-mark.png" alt="2H 프리다이빙 로고" />
           </div>
 
           <div>
