@@ -2127,11 +2127,9 @@ const coachingLessonsForRoster = lessons
           {groupMember.registrations?.ticket_name || '수강권 없음'}
         </span>
 
-        {!isTrainingLesson(groupMember) && (
-          <div className="mobile-member-gear">
-            {renderGearToggle(groupMember)}
-          </div>
-        )}
+        <div className="mobile-member-gear">
+          {renderGearToggle(groupMember)}
+        </div>
       </div>
 
       <div className="group-member-status-area">
@@ -2184,7 +2182,7 @@ const coachingLessonsForRoster = lessons
       )}
 
       {/* 풀장비 수령 체크 (강사용) — 개인레슨 · 코칭반은 강습 1건에 버튼 1개 */}
-      {!isGroup && !isTrainingLesson(lesson) && (
+      {!isGroup && (
         <div className="mobile-gear-row">
           {renderGearToggle(lesson)}
         </div>
@@ -2432,9 +2430,7 @@ const coachingLessonsForRoster = lessons
                       </td>
 
                       <td className="gear-cell">
-                        {isTrainingLesson(lesson)
-                          ? '-'
-                          : renderGearToggle(lesson)}
+                        {renderGearToggle(lesson)}
                       </td>
 
                       <td>

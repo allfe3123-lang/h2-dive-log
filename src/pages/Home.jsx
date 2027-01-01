@@ -6,7 +6,6 @@ import {
   getKstDateString,
   weekdayOf,
 } from '../utils/kst'
-import { isTrainingMemberName } from '../utils/coaching'
 async function handleFullBackup() {
   try {
     const tables = [
@@ -499,9 +498,7 @@ function Home({ members, setPage, pendingRequestCount = 0 }) {
                     </td>
 
                     <td className="gear-cell">
-                      {isTrainingMemberName(lesson.members?.name)
-                        ? '-'
-                        : renderGearToggle(lesson)}
+                      {renderGearToggle(lesson)}
                     </td>
 
                     <td>
