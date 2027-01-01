@@ -2,8 +2,11 @@ import { useEffect, useMemo, useState } from 'react'
 import { supabase } from '../supabase'
 import Referrals from './Referrals'
 import { formatKstDateTime } from '../utils/kst'
-
-const POOL_LOCATIONS = ['시흥', '용인', '오산', '일산', '잠실', '성남', '가평', '부천']
+import {
+  ETC_POOL_KEY,
+  POOL_LOCATIONS,
+  poolLocationLabel,
+} from '../utils/poolSchedules'
 
 const START_TIMES = [
   '07:00', '07:30',
@@ -704,10 +707,12 @@ function Requests({ refreshPendingCount, setPage }) {
                           <option value="">풀장 선택</option>
                           {POOL_LOCATIONS.map((pool) => (
                             <option key={pool} value={pool}>
-                              {pool}
+                              {poolLocationLabel(pool)}
                             </option>
                           ))}
-                          <option value="기타">기타 (직접입력)</option>
+                          <option value={ETC_POOL_KEY}>
+                            {poolLocationLabel(ETC_POOL_KEY)}
+                          </option>
                         </select>
 
                         {approveForm.location === '기타' && (
@@ -720,7 +725,7 @@ function Requests({ refreshPendingCount, setPage }) {
                                 customLocation: e.target.value,
                               }))
                             }
-                            placeholder="풀장 이름을 직접 입력하세요"
+                            placeholder="지역명 + 풀장명 (예: 시흥 파라다이브)"
                           />
                         )}
                       </div>

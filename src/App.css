@@ -5042,55 +5042,6 @@ button.quick-link-card {
   min-width: 0;
 }
 
-.student-entry-check {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  color: #4a5058;
-  font-size: 13px;
-  font-weight: 700;
-  cursor: pointer;
-}
-
-.student-entry-check input {
-  width: 18px;
-  height: 18px;
-  margin: 0;
-  accent-color: #3f6edb;
-  cursor: pointer;
-}
-
-.student-entry-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  gap: 10px;
-}
-
-.student-entry-row .student-field {
-  flex: 0 0 150px;
-}
-
-.student-entry-base {
-  padding-bottom: 11px;
-  color: #667085;
-  font-size: 12.5px;
-  font-weight: 600;
-  line-height: 1.4;
-}
-
-.student-entry-advice {
-  padding: 10px 12px;
-  border: 1px solid #c9d9f6;
-  border-radius: 9px;
-  background: #f2f7ff;
-  color: #2b4f9e;
-  font-size: 13px;
-  font-weight: 600;
-  line-height: 1.55;
-  word-break: keep-all;
-}
-
 .student-entry-summary {
   padding: 9px 11px;
   border: 1px solid #d5dde9;
@@ -7330,17 +7281,15 @@ button.quick-link-card {
   background: #3b82f6;
 }
 
-/* 달력 칸 색상 — 코칭반은 청록/에메랄드, 강습반은 블루 */
+/* 달력 칸 색상 — 코칭반은 청록/에메랄드, 강습반은 블루 (왼쪽 선 없이 배경·글자색만) */
 .schedule-event.student-event.is-coaching {
   background: #e4f7f1;
   color: #0f766e;
-  box-shadow: inset 3px 0 0 #14b8a6;
 }
 
 .schedule-event.student-event.is-lesson {
   background: #e8f0ff;
   color: #2459b5;
-  box-shadow: inset 3px 0 0 #3b82f6;
 }
 
 /* 날짜 클릭 패널 — 일정 카드 (위: 시간·구분 배지·인원 / 아래: 신청 버튼·안내 배너) */
@@ -7348,14 +7297,6 @@ button.quick-link-card {
   flex-direction: column;
   align-items: stretch;
   gap: 10px;
-}
-
-.student-day-card.coaching {
-  border-left: 3px solid #14b8a6;
-}
-
-.student-day-card.lesson {
-  border-left: 3px solid #3b82f6;
 }
 
 .student-day-card-top {

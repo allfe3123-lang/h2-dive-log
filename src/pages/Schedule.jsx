@@ -7,8 +7,11 @@ import {
   coachingCapacityOf,
   isTrainingMemberName,
 } from '../utils/coaching'
-
-const POOL_LOCATIONS = ['시흥', '용인', '오산', '일산', '잠실', '성남', '가평', '부천']
+import {
+  ETC_POOL_KEY,
+  POOL_LOCATIONS,
+  poolLocationLabel,
+} from '../utils/poolSchedules'
 
 const COACHING_START_TIMES = [
   '07:00', '07:30',
@@ -1732,14 +1735,12 @@ const coachingLessonsForRoster = lessons
     }}
   >
     <option value="">장소 선택</option>
-    <option value="시흥">시흥</option>
-    <option value="용인">용인</option>
-    <option value="일산">일산</option>
-    <option value="잠실">잠실</option>
-    <option value="성남">성남</option>
-    <option value="가평">가평</option>
-    <option value="부천">부천</option>
-    <option value="기타">기타 (직접입력)</option>
+    {POOL_LOCATIONS.map((pool) => (
+      <option key={pool} value={pool}>
+        {poolLocationLabel(pool)}
+      </option>
+    ))}
+    <option value={ETC_POOL_KEY}>{poolLocationLabel(ETC_POOL_KEY)}</option>
   </select>
 
   {customLocation && (
@@ -1752,7 +1753,7 @@ const coachingLessonsForRoster = lessons
           location: e.target.value,
         }))
       }
-      placeholder="장소를 직접 입력하세요"
+      placeholder="지역명 + 풀장명 (예: 시흥 파라다이브)"
     />
   )}
 </div>
@@ -1914,11 +1915,13 @@ const coachingLessonsForRoster = lessons
 
                 {POOL_LOCATIONS.map((pool) => (
                   <option key={pool} value={pool}>
-                    {pool}
+                    {poolLocationLabel(pool)}
                   </option>
                 ))}
 
-                <option value="기타">기타 (직접입력)</option>
+                <option value={ETC_POOL_KEY}>
+                  {poolLocationLabel(ETC_POOL_KEY)}
+                </option>
               </select>
 
               {customCoachingLocation && (
@@ -1931,7 +1934,7 @@ const coachingLessonsForRoster = lessons
                       location: e.target.value,
                     }))
                   }
-                  placeholder="풀장 이름을 직접 입력하세요"
+                  placeholder="지역명 + 풀장명 (예: 시흥 파라다이브)"
                 />
               )}
             </div>

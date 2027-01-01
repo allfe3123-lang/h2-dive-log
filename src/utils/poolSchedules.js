@@ -26,9 +26,11 @@
 //      - 평일/주말이 갈리는 풀장은 '평일 기준' / '주말·공휴일 기준' 을 앞에 붙입니다.
 //  · extraEntryNote: 키 반납 안내 1줄 뒤에 덧붙이는 짧은 문구
 //      (용인 — 빠른입장·늦은입장은 카톡으로 문의받아요 → '빠입/늦입은 카톡 문의')
-//  · label: 화면에 보여줄 풀장 이름 (없으면 선택한 풀장 이름을 그대로 씁니다)
+//  · label: 화면에 보여줄 풀장 풀네임 ('지역명 + 풀장명'. 예: '시흥 파라다이브')
+//    풀장 드롭다운은 값(value)으로 DB 호환 키('시흥' 등)를 쓰고, 화면 라벨만 이 풀네임을 씁니다.
+//    poolLocationLabel(poolKey) 로 드롭다운 라벨을 가져옵니다.
 //  · POOL_SCHEDULES 에 없는 풀장(기타 직접입력 등)은
-//    DEFAULT_POOL_SCHEDULE(3시간 단위 기본 부)을 씁니다.
+//    DEFAULT_POOL_SCHEDULE(상시 · 06:00~23:00 · 매 정각 3시간 구간)을 씁니다.
 // ============================================================================
 
 import { weekdayOf } from './kst'
@@ -141,6 +143,28 @@ export const POOL_SCHEDULES = {
     ],
   },
 
+  // 수원 월드컵 다이빙풀 — 평일 09:00~22:00 상시(종일제) / 주말·공휴일 2부제
+  //   매월 둘째 수요일 휴관 · 2026.11 공지 기준(구 3부제와 엇갈려 사용자 확인 필요)
+  수원: {
+    label: '수원 월드컵 다이빙풀',
+    weekday: {
+      mode: 'open',
+      openStart: '09:00',
+      openEnd: '22:00',
+      stepMinutes: 60,
+      durationHours: 3,
+      note: '평일 기준 · 09:00~22:00 종일제 (매월 둘째 수요일 휴관)',
+    },
+    weekend: {
+      mode: 'sessions',
+      note: '주말·공휴일 기준 · 2부제 (2026.11 공지 기준)',
+      sessions: [
+        { name: '1부', start: '09:00', end: '14:00' },
+        { name: '2부', start: '15:00', end: '20:00' },
+      ],
+    },
+  },
+
   // 오산 테마잠수풀 — 평일·주말·공휴일 모두 07:00~23:00 (매시 정각 입장 · 4시간권)
   //   공식 부 구분이 없어 '운영시간 안에 시작 시간 직접 선택'(mode: 'open')으로 운영
   //   4시간권이지만 수업은 강사와 함께 입·퇴장하며 기본 3시간 기준 → 07:00 ~ 20:00 시작 가능
@@ -234,59 +258,59 @@ export const POOL_SCHEDULES = {
       note: '주말·공휴일 기준 · 07:00~21:00 (일요일 휴무)',
     },
   },
-
-  // 부천 서브마린 다이빙풀(구 MS다이빙풀) — 공식 5타임제, 평일·주말·공휴일 동일
-  //   5타임은 대관 시 야간 다이빙으로 전환될 수 있어요
-  부천: {
-    label: '부천 서브마린',
-    mode: 'sessions',
-    note: '',
-    sessions: [
-      { name: '1타임', start: '07:00', end: '10:00' },
-      { name: '2타임', start: '10:00', end: '13:00' },
-      { name: '3타임', start: '13:00', end: '16:00' },
-      { name: '4타임', start: '16:00', end: '19:00' },
-      { name: '5타임', start: '19:00', end: '22:00' },
-    ],
-  },
 }
 
-// 위 표에 없는 풀장(기타 직접입력 등)의 기본 3시간 부
+// 풀장 드롭다운 목록 — value 로 쓰는 DB 호환 키 (수업·신청의 location 값과 동일)
+//   '기타'는 직접 입력 풀장이라 아래 목록에 넣지 않고 드롭다운 맨 끝에 따로 붙입니다.
+export const POOL_LOCATIONS = [
+  '시흥',
+  '용인',
+  '수원',
+  '오산',
+  '일산',
+  '잠실',
+  '성남',
+  '가평',
+]
+
+// 직접 입력 풀장 키 · 드롭다운 라벨
+export const ETC_POOL_KEY = '기타'
+export const ETC_POOL_LABEL = '기타 (직접 입력)'
+
+// 드롭다운에 보여줄 풀장 풀네임 ('지역명 + 풀장명')
+//   예) '시흥' → '시흥 파라다이브' · '수원' → '수원 월드컵 다이빙풀' · '기타' → '기타 (직접 입력)'
+export function poolLocationLabel(poolKey) {
+  if (poolKey === ETC_POOL_KEY) return ETC_POOL_LABEL
+  if (POOL_SCHEDULES[poolKey] && POOL_SCHEDULES[poolKey].label) {
+    return POOL_SCHEDULES[poolKey].label
+  }
+  return poolKey || ''
+}
+
+// 위 표에 없는 풀장(기타 직접입력 등)의 기본 시간표 — 상시(open) · 06:00~23:00 · 매 정각 3시간 구간
 export const DEFAULT_POOL_SCHEDULE = {
   label: '',
-  mode: 'sessions',
-  note: '',
-  sessions: [
-    { name: '1부', start: '07:00', end: '10:00' },
-    { name: '2부', start: '10:00', end: '13:00' },
-    { name: '3부', start: '13:00', end: '16:00' },
-    { name: '4부', start: '16:00', end: '19:00' },
-    { name: '5부', start: '19:00', end: '22:00' },
-  ],
+  mode: 'open',
+  openStart: '06:00',
+  openEnd: '23:00',
+  stepMinutes: 60,
+  durationHours: 3,
+  note: '기타 풀장 · 운영시간에 맞는 시작 시간 선택 (다른 시간은 메모 기재)',
+  sessions: [],
 }
 
 // 선택한 풀장의 운영 시간표를 날짜에 맞춰 돌려줍니다.
 //   · dateStr 이 토·일요일이거나 2027년 공휴일이면 주말·공휴일 시간표를,
 //     아니면 평일 시간표를 돌려줍니다. (날짜가 없으면 평일 기준)
 //   · 평일·주말이 같은 풀장은 늘 같은 시간표를 돌려줍니다.
+//   · 표에 없는 풀장(기타 직접입력 등)은 DEFAULT_POOL_SCHEDULE 을 씁니다.
 //   · 반환값(공통): { label, note, extraEntryNote, mode, dayType: 'weekday' | 'weekend', sessions }
 //       - mode: 'sessions' | 'open'
 //       - mode: 'open' 이면 sessions 는 빈 배열이고 openStart · openEnd · stepMinutes · durationHours 가 붙습니다.
 //       - 고를 수 있는 시간 목록은 poolSessionChoices(schedule) 로 가져옵니다.
 export function getPoolSchedule(poolKey, dateStr) {
   const dayType = isHolidayOrWeekend(dateStr) ? 'weekend' : 'weekday'
-  const pool = POOL_SCHEDULES[poolKey]
-
-  if (!pool) {
-    return {
-      label: DEFAULT_POOL_SCHEDULE.label,
-      note: DEFAULT_POOL_SCHEDULE.note,
-      extraEntryNote: '',
-      mode: DEFAULT_POOL_SCHEDULE.mode,
-      sessions: DEFAULT_POOL_SCHEDULE.sessions,
-      dayType,
-    }
-  }
+  const pool = POOL_SCHEDULES[poolKey] || DEFAULT_POOL_SCHEDULE
 
   const variant =
     pool.weekday && pool.weekend ? pool[dayType] : pool
